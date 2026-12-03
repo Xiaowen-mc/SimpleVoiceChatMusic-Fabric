@@ -189,9 +189,8 @@ public final class MusicManager {
                     target.send(opus);
                     framesSent++;
 
-                    if (framesSent % 200 == 0) {
-                        SimpleVoiceChatMusicFabric.LOGGER.info("SVC audio frames sent: " + framesSent
-                                + " (last opus bytes=" + opus.length + ")");
+                    if (framesSent % 2000 == 0) {
+                        SimpleVoiceChatMusicFabric.LOGGER.debug("SVC audio frames sent: " + framesSent);
                     }
                 }
             } catch (Exception e) {
