@@ -101,67 +101,38 @@ public final class MusicCommand {
 
         Thread worker = new Thread(() -> {
             try {
-                String url;
-                String chosenTitle = null;
-                String chosenArtist = null;
+                Resolved resolved;
 
                 if (query.startsWith("netease://")) {
-                    url = NetEaseApi.songUrl(Long.parseLong(query.substring("netease://".length())));
+                    String url = NetEaseApi.songUrl(Long.parseLong(query.substring("netease://".length())));
+                    resolved = url == null || url.isBlank() ? null : new Resolved(url, "", "");
                 } else if (query.startsWith("kugou://") || query.startsWith("kugouconcept://")) {
-                    url = KugouApi.songUrl(query);
-                } else if (query.contains("bilibili.com") || query.startsWith("BV")
-                        || query.startsWith("av")) {
+                    String url = KugouApi.songUrl(query);
+                    var meta = KugouApi.metaFor(query);
+
+                    if (url != null && !url.isBlank()) {
+                        KugouApi.remember(url, query);
+                    }
+
+                    resolved = url == null || url.isBlank() ? null
+                            : new Resolved(url, meta == null ? "" : meta.title(), meta == null ? "" : meta.artist());
+                } else if (query.contains("bilibili.com") || query.contains("b23.tv")
+                        || query.startsWith("BV") || query.startsWith("av")) {
                     var audio = BilibiliApi.resolveFromInput(query);
-                    url = audio == null ? null : audio.url();
+                    resolved = audio == null ? null : new Resolved(audio.url(), audio.title(), audio.author());
                 } else if (query.startsWith("http://") || query.startsWith("https://")) {
-                    url = query;
+                    resolved = new Resolved(query, "", "");
                 } else {
-                    var songs = KugouApi.search(query, 8, 1);
-
-                    if (songs.isEmpty()) {
-                        error(ctx, Lang.tr("play.not-found", "query", query));
-                        return;
-                    }
-
-                    url = null;
-                    boolean loggedIn = !KugouApi.cookie(KugouApi.Platform.STANDARD).isBlank();
-                    chosenTitle = null;
-                    chosenArtist = null;
-
-                    for (var song : songs) {
-                        if (song.vip() && !loggedIn) {
-                            continue;
-                        }
-
-                        try {
-                            String resolved = KugouApi.songUrl(song.identifier());
-
-                            if (resolved != null && !resolved.isBlank()) {
-                                url = resolved;
-                                chosenTitle = song.title();
-                                chosenArtist = song.artist();
-                                break;
-                            }
-                        } catch (Exception ignored) {
-                            // 尝试下一首
-                        }
-                    }
-
-                    if (url == null || url.isBlank()) {
-                        error(ctx, Lang.tr("play.vip-only"));
-                        return;
-                    }
+                    resolved = resolveByQuery(query, dev.klash.svcm.fabric.config.ModConfig.defaultSource());
                 }
 
-                if (url == null || url.isBlank()) {
-                    error(ctx, Lang.tr("play.failed", "reason", query));
+                if (resolved == null) {
+                    error(ctx, Lang.tr("play.not-found", "query", query));
                     return;
                 }
 
-                String finalUrl = url;
-                String finalTitle = chosenTitle;
-                String finalArtist = chosenArtist;
-                ctx.getSource().getServer().execute(() -> load(ctx, session, finalUrl, query, finalTitle, finalArtist));
+                Resolved finalResolved = resolved;
+                ctx.getSource().getServer().execute(() -> load(ctx, session, finalResolved));
             } catch (Exception e) {
                 error(ctx, "解析异常：" + e.getMessage());
             }
@@ -172,16 +143,125 @@ public final class MusicCommand {
         return 1;
     }
 
+    /**
+     * 解析后的播放目标：直链 + 展示用的歌名 / 作者（可能为空）。
+     */
+    private record Resolved(String url, String title, String artist) {
+    }
+
+    /**
+     * 按配置的音源顺序（all / kugou / netease / bilibili）把关键词解析成可播放直链。
+     */
+    private static Resolved resolveByQuery(String query, String mode) {
+        String normalized = mode == null || mode.isBlank() ? "all" : mode;
+        boolean all = "all".equals(normalized);
+
+        if (all || "kugou".equals(normalized)) {
+            try {
+                Resolved resolved = resolveKugou(query);
+
+                if (resolved != null) {
+                    return resolved;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (all || "netease".equals(normalized)) {
+            try {
+                Resolved resolved = resolveNetEase(query);
+
+                if (resolved != null) {
+                    return resolved;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (all || "bilibili".equals(normalized)) {
+            try {
+                return resolveBilibili(query);
+            } catch (Exception ignored) {
+            }
+        }
+
+        return null;
+    }
+
+    private static Resolved resolveKugou(String query) throws Exception {
+        boolean loggedIn = !KugouApi.cookie(KugouApi.Platform.STANDARD).isBlank();
+
+        for (var song : KugouApi.search(query, 8, 1)) {
+            if (song.vip() && !loggedIn) {
+                continue;
+            }
+
+            String url = KugouApi.songUrl(song.identifier());
+
+            if (url != null && !url.isBlank()) {
+                KugouApi.remember(url, song.identifier());
+                return new Resolved(url, song.title(), song.artist());
+            }
+        }
+
+        return null;
+    }
+
+    private static Resolved resolveNetEase(String query) throws Exception {
+        boolean loggedIn = NetEaseApi.isLoggedIn();
+
+        for (var song : NetEaseApi.search(query, 5)) {
+            if (song.vip() && !loggedIn) {
+                continue;
+            }
+
+            String url = NetEaseApi.songUrl(song.id());
+
+            if (url != null && !url.isBlank()) {
+                NetEaseApi.remember(url, song);
+                return new Resolved(url, song.title(), song.artist());
+            }
+        }
+
+        return null;
+    }
+
+    private static Resolved resolveBilibili(String query) throws Exception {
+        for (var video : BilibiliApi.search(query, 3)) {
+            var audio = BilibiliApi.resolveFromInput(video.bvid());
+
+            if (audio != null && audio.url() != null && !audio.url().isBlank()) {
+                return new Resolved(audio.url(), audio.title(), audio.author());
+            }
+        }
+
+        return null;
+    }
+
     private static void load(CommandContext<CommandSourceStack> ctx, MusicManager.Session session,
-                             String url, String query, String metaTitle, String metaArtist) {
-        MusicManager.get().playerManager().loadItemOrdered(session, url, new AudioLoadResultHandler() {
+                             Resolved resolved) {
+        MusicManager.get().playerManager().loadItemOrdered(session, resolved.url(), new AudioLoadResultHandler() {
+            private void play(AudioTrack track) {
+                if (!session.enqueue(track)) {
+                    error(ctx, "队列已满（上限 "
+                            + dev.klash.svcm.fabric.config.ModConfig.queueSize() + " 首）");
+                    return;
+                }
+
+                session.setInfo(track.getIdentifier(),
+                        firstNonBlank(resolved.title(), track.getInfo().title),
+                        firstNonBlank(resolved.artist(), track.getInfo().author));
+
+                if (!resolved.url().equals(track.getIdentifier())) {
+                    session.setInfo(resolved.url(), resolved.title(), resolved.artist());
+                }
+
+                reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(track))));
+            }
+
             @Override
             public void trackLoaded(AudioTrack track) {
-                session.enqueue(track);
-                session.setInfo(url,
-                        metaTitle == null ? track.getInfo().title : metaTitle,
-                        metaArtist == null ? track.getInfo().author : metaArtist);
-                reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(track))));
+                play(track);
             }
 
             @Override
@@ -193,16 +273,12 @@ public final class MusicCommand {
                     return;
                 }
 
-                session.enqueue(tracks.get(0));
-                session.setInfo(url,
-                        metaTitle == null ? tracks.get(0).getInfo().title : metaTitle,
-                        metaArtist == null ? tracks.get(0).getInfo().author : metaArtist);
-                reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(tracks.get(0)))));
+                play(tracks.get(0));
             }
 
             @Override
             public void noMatches() {
-                error(ctx, Lang.tr("play.failed", "reason", query));
+                error(ctx, Lang.tr("play.failed", "reason", resolved.url()));
             }
 
             @Override
@@ -210,6 +286,19 @@ public final class MusicCommand {
                 error(ctx, Lang.tr("play.failed", "reason", String.valueOf(exception.getMessage())));
             }
         });
+    }
+
+    private static String firstNonBlank(String first, String second) {
+        if (first != null && !first.isBlank() && !first.equalsIgnoreCase("unknown title")) {
+            return first;
+        }
+
+        if (second != null && !second.isBlank() && !second.equalsIgnoreCase("unknown title")
+                && !second.equalsIgnoreCase("unknown artist")) {
+            return second;
+        }
+
+        return "";
     }
 
     private static int search(CommandContext<CommandSourceStack> ctx) {
@@ -247,7 +336,10 @@ public final class MusicCommand {
                 for (var song : KugouApi.search(query, limit, 1)) {
                     var line = Component.literal("  " + song.displayName())
                             .withStyle(song.vip() ? ChatFormatting.GOLD : ChatFormatting.WHITE)
-                            .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD));
+                            .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD))
+                            .append(Component.literal("  "))
+                            .append(clickable("[播放]", ChatFormatting.GREEN,
+                                    "/music play " + song.identifier(), "点击播放"));
                     reply(ctx, line);
                 }
                 }
@@ -262,6 +354,7 @@ public final class MusicCommand {
                 for (var song : NetEaseApi.search(query, limit)) {
                     var line = Component.literal("  " + song.artist() + " - " + song.title())
                             .withStyle(ChatFormatting.WHITE)
+                            .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD))
                             .append(Component.literal("  "))
                             .append(clickable("[播放]", ChatFormatting.GREEN,
                                     "/music play netease://" + song.id(), "点击播放"));
@@ -279,20 +372,34 @@ public final class MusicCommand {
     }
 
     private static int listen(CommandContext<CommandSourceStack> ctx) {
-        var cfg = dev.klash.svcm.fabric.config.ModConfig.class;
-
         if (!dev.klash.svcm.fabric.config.ModConfig.webEnabled()) {
             error(ctx, "网页收听未启用（web.enabled: false）");
             return 1;
         }
 
         String token = dev.klash.svcm.fabric.config.ModConfig.webToken();
-        String suffix = token.isEmpty() ? "" : "?token=" + token;
-        reply(ctx, c(ChatFormatting.AQUA, "网页收听：")
-                .append(c(ChatFormatting.WHITE,
-                        "http://localhost:" + dev.klash.svcm.fabric.config.ModConfig.webPort()
-                                + "/" + suffix)));
-        reply(ctx, c(ChatFormatting.GRAY, "把地址中的 localhost 换成服务器地址即可"));
+        String base = dev.klash.svcm.fabric.config.ModConfig.webPublicUrl();
+
+        if (base.isBlank()) {
+            base = "http://localhost:" + dev.klash.svcm.fabric.config.ModConfig.webPort() + "/";
+        } else if (!base.endsWith("/")) {
+            base = base + "/";
+        }
+
+        String url = token.isEmpty() ? base : base + "?token=" + token;
+        String finalUrl = url;
+
+        reply(ctx, c(ChatFormatting.AQUA, "网页收听：").append(Component.literal(url)
+                .withStyle(style -> style
+                        .withColor(ChatFormatting.WHITE)
+                        .withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create(finalUrl)))
+                        .withHoverEvent(new HoverEvent.ShowText(Component.literal("点击打开网页播放器"))))));
+
+        if (dev.klash.svcm.fabric.config.ModConfig.webPublicUrl().isBlank()) {
+            reply(ctx, c(ChatFormatting.GRAY,
+                    "把 localhost 换成服务器地址即可；也可在配置里设置 web.public-url"));
+        }
+
         return 1;
     }
 
@@ -338,9 +445,9 @@ public final class MusicCommand {
         }
 
         boolean added = CatalogueStore.add(player.getUUID(), track.getIdentifier(),
-                track.getInfo().title, track.getInfo().author);
+                session.currentTitle(), session.currentArtist());
         reply(ctx, c(added ? ChatFormatting.GREEN : ChatFormatting.YELLOW,
-                added ? "已收藏：" + title(track) : "已在收藏中"));
+                added ? "已收藏：" + MusicManager.Session.label(track) : "已在收藏中"));
         return 1;
     }
 
@@ -362,7 +469,9 @@ public final class MusicCommand {
         int index = 1;
 
         for (var entry : entries) {
-            String label = entry.artist().isBlank() ? entry.title() : entry.artist() + " - " + entry.title();
+            String entryArtist = entry.artist() == null ? "" : entry.artist();
+            String entryTitle = entry.title() == null ? "" : entry.title();
+            String label = entryArtist.isBlank() ? entryTitle : entryArtist + " - " + entryTitle;
             reply(ctx, Component.literal("  " + index + ". " + label).withStyle(ChatFormatting.WHITE)
                     .append(Component.literal("  "))
                     .append(clickable("[播放]", ChatFormatting.GREEN, "/music play " + entry.url(), "点击播放")));
@@ -381,10 +490,24 @@ public final class MusicCommand {
 
         MusicManager.Session session = MusicManager.get().session(player);
         AudioTrack current = session.player().getPlayingTrack();
+        String now = current == null ? "无" : MusicManager.Session.label(current);
 
-        reply(ctx, c(ChatFormatting.AQUA, Lang.tr("queue.current", "track", current == null ? "无" : title(current), "count", String.valueOf(session.queue().size())))
-                .append(c(ChatFormatting.WHITE, current == null ? "无" : title(current)))
+        reply(ctx, c(ChatFormatting.AQUA, "当前：")
+                .append(c(ChatFormatting.WHITE, now))
                 .append(c(ChatFormatting.GRAY, " | 队列：" + session.queue().size() + " 首")));
+
+        var upcoming = session.upcoming(10);
+
+        for (int i = 0; i < upcoming.size(); i++) {
+            reply(ctx, c(ChatFormatting.GRAY, "  " + (i + 1) + ". ")
+                    .append(c(ChatFormatting.WHITE, upcoming.get(i))));
+        }
+
+        if (session.queue().size() > upcoming.size()) {
+            reply(ctx, c(ChatFormatting.DARK_GRAY,
+                    "  … 还有 " + (session.queue().size() - upcoming.size()) + " 首"));
+        }
+
         return 1;
     }
 

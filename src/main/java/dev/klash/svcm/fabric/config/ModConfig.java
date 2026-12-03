@@ -41,6 +41,7 @@ public final class ModConfig {
               enabled: false
               port: 14514
               token: ""
+              public-url: ""
             """;
 
     private static Map<String, Object> root = new LinkedHashMap<>();
@@ -161,6 +162,15 @@ public final class ModConfig {
 
     public static String webToken() {
         Object value = get("web.token");
+        return value == null ? "" : String.valueOf(value).trim();
+    }
+
+    /**
+     * 对外可访问的网页地址（如 https://music.example.com）。
+     * 留空时 /music listen 使用 localhost + 端口。
+     */
+    public static String webPublicUrl() {
+        Object value = get("web.public-url");
         return value == null ? "" : String.valueOf(value).trim();
     }
 
