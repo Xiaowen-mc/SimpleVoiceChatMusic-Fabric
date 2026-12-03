@@ -35,6 +35,10 @@ dependencies {
     implementation 'org.jetbrains:annotations:24.0.0'
     include 'org.jetbrains:annotations:24.0.0'
     include 'dev.arbjerg:lavaplayer:2.2.6'
+    implementation 'dev.arbjerg:lava-common:2.2.6'
+    include 'dev.arbjerg:lava-common:2.2.6'
+    implementation 'dev.arbjerg:lavaplayer-natives:2.2.6'
+    include 'dev.arbjerg:lavaplayer-natives:2.2.6'
     implementation 'dev.lavalink.youtube:v2:1.18.1'
     include 'dev.lavalink.youtube:v2:1.18.1'
 }
