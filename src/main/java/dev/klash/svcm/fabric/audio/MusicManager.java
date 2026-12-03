@@ -127,6 +127,11 @@ public final class MusicManager {
             return track == null ? "" : track.getInfo().title;
         }
 
+        public String currentUrl() {
+            AudioTrack track = player.getPlayingTrack();
+            return track == null ? "" : track.getInfo().uri;
+        }
+
         public long positionMs() {
             AudioTrack track = player.getPlayingTrack();
             return track == null ? 0L : track.getPosition();

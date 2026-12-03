@@ -36,6 +36,7 @@ public final class WebPlayerServer {
         try {
             server = HttpServer.create(new InetSocketAddress(ModConfig.webPort()), 0);
             server.createContext("/api/now", exchange -> handle(exchange, WebPlayerServer::nowJson));
+            server.createContext("/audio", WebPlayerServer::audio);
             server.createContext("/", exchange -> handle(exchange, WebPlayerServer::page));
             server.setExecutor(null);
             server.start();
@@ -68,6 +69,50 @@ public final class WebPlayerServer {
             }
         } catch (Exception e) {
             SimpleVoiceChatMusicFabric.LOGGER.debug("web error: " + e.getMessage());
+        } finally {
+            exchange.close();
+        }
+    }
+
+    private static void audio(HttpExchange exchange) {
+        try {
+            String token = ModConfig.webToken();
+            String query = exchange.getRequestURI().getQuery();
+
+            if (!token.isEmpty() && (query == null || !query.contains("token=" + token))) {
+                exchange.sendResponseHeaders(403, -1);
+                return;
+            }
+
+            String playerName = null;
+
+            if (query != null) {
+                for (String part : query.split("&")) {
+                    if (part.startsWith("player=")) {
+                        playerName = java.net.URLDecoder.decode(part.substring(7),
+                                java.nio.charset.StandardCharsets.UTF_8);
+                    }
+                }
+            }
+
+            String url = "";
+
+            for (MusicManager.Session session : MusicManager.get().sessions()) {
+                if (playerName == null || session.ownerName().equalsIgnoreCase(playerName)) {
+                    url = session.currentUrl();
+                    break;
+                }
+            }
+
+            if (url.isEmpty()) {
+                exchange.sendResponseHeaders(404, -1);
+                return;
+            }
+
+            exchange.getResponseHeaders().set("Location", url);
+            exchange.sendResponseHeaders(302, -1);
+        } catch (Exception e) {
+            SimpleVoiceChatMusicFabric.LOGGER.debug("audio error: " + e.getMessage());
         } finally {
             exchange.close();
         }
