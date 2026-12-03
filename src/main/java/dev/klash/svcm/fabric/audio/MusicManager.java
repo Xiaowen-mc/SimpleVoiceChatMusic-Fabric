@@ -67,7 +67,7 @@ public final class MusicManager {
         private final ServerPlayer owner;
         private final AudioPlayer player;
         private final LinkedBlockingQueue<AudioTrack> queue = new LinkedBlockingQueue<>();
-        private final MutableAudioFrame frame = new MutableAudioFrame();
+        private final MutableAudioFrame frame = new MutableAudioFrame(java.nio.ByteBuffer.allocate(7680));
         private final java.nio.ByteBuffer pcmBuffer = java.nio.ByteBuffer.allocate(1920);
         private volatile LoopMode loop = LoopMode.OFF;
         private StaticAudioChannel channel;
