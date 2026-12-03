@@ -72,6 +72,7 @@ public final class MusicManager {
         private volatile LoopMode loop = LoopMode.OFF;
         private StaticAudioChannel channel;
         private OpusEncoder encoder;
+        private long framesSent;
 
         private Session(ServerPlayer player) {
             this.owner = player;
@@ -184,7 +185,14 @@ public final class MusicManager {
                         mono = stereo;
                     }
 
-                    target.send(encoder.encode(mono));
+                    byte[] opus = encoder.encode(mono);
+                    target.send(opus);
+                    framesSent++;
+
+                    if (framesSent % 200 == 0) {
+                        SimpleVoiceChatMusicFabric.LOGGER.info("SVC audio frames sent: " + framesSent
+                                + " (last opus bytes=" + opus.length + ")");
+                    }
                 }
             } catch (Exception e) {
                 SimpleVoiceChatMusicFabric.LOGGER.debug("Audio pump error: " + e.getMessage());
