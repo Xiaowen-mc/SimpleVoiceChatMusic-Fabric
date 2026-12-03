@@ -77,14 +77,32 @@ public final class MusicCommand {
                 } else if (query.startsWith("http://") || query.startsWith("https://")) {
                     url = query;
                 } else {
-                    var songs = KugouApi.search(query, 1, 1);
+                    var songs = KugouApi.search(query, 8, 1);
 
                     if (songs.isEmpty()) {
                         ctx.getSource().sendFailure(Component.literal("没有找到：" + query));
                         return;
                     }
 
-                    url = KugouApi.songUrl(songs.get(0).identifier());
+                    url = null;
+
+                    for (var song : songs) {
+                        try {
+                            url = KugouApi.songUrl(song.identifier());
+
+                            if (url != null && !url.isBlank()) {
+                                break;
+                            }
+                        } catch (Exception ignored) {
+                            // 尝试下一首
+                        }
+                    }
+
+                    if (url == null || url.isBlank()) {
+                        ctx.getSource().sendFailure(Component.literal(
+                                "当前结果都不可播放（多为 VIP 歌曲），请换个关键词或使用直链"));
+                        return;
+                    }
                 }
 
                 if (url == null || url.isBlank()) {
