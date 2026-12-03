@@ -22,6 +22,7 @@ public final class ModConfig {
               per-source-limit: 5
               default-group: 音乐
               auto-join-group: true
+              admins: []
 
             sources:
               kugou:
@@ -113,6 +114,24 @@ public final class ModConfig {
     public static int perSourceLimit() {
         Object value = get("music.per-source-limit");
         return value instanceof Number number ? Math.max(1, Math.min(30, number.intValue())) : 5;
+    }
+
+    public static boolean isAdmin(java.util.UUID uuid, String name) {
+        Object value = get("music.admins");
+
+        if (!(value instanceof java.util.List<?> list)) {
+            return false;
+        }
+
+        for (Object entry : list) {
+            String text = String.valueOf(entry).trim();
+
+            if (text.equalsIgnoreCase(uuid.toString()) || text.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static String defaultGroup() {

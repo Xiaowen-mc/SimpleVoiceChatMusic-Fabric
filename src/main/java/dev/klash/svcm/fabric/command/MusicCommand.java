@@ -278,6 +278,14 @@ public final class MusicCommand {
     }
 
     private static int login(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer caller = ctx.getSource().getPlayer();
+
+        if (caller != null && !dev.klash.svcm.fabric.config.ModConfig.isAdmin(
+                caller.getUUID(), caller.getName().getString())) {
+            error(ctx, "你不在 music.admins 名单中");
+            return 0;
+        }
+
         String source = StringArgumentType.getString(ctx, "source").toLowerCase();
         String cookie = StringArgumentType.getString(ctx, "cookie");
 
