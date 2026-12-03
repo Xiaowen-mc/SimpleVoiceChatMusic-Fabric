@@ -38,13 +38,14 @@ public final class MusicManager {
 
     public enum LoopMode { OFF, ONE, ALL }
 
-    private static final MusicManager INSTANCE = new MusicManager();
     private static final ScheduledExecutorService PUMP =
             Executors.newScheduledThreadPool(2, r -> {
                 Thread t = new Thread(r, "svcm-audio");
                 t.setDaemon(true);
                 return t;
             });
+
+    private static final MusicManager INSTANCE = new MusicManager();
 
     private final AudioPlayerManager playerManager = new DefaultAudioPlayerManager();
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
