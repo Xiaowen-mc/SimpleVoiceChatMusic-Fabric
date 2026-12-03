@@ -143,16 +143,25 @@ public final class WebPlayerServer {
                 .card{background:#1c1c1c;border-radius:12px;padding:16px;margin:12px 0}
                 h1{font-size:20px}a{color:#6cf}</style></head><body>
                 <h1>SimpleVoiceChatMusic</h1>
+                <audio id="player" controls style="width:100%%;margin:12px 0"></audio>
                 <div id="rooms">加载中…</div>
                 <script>
                 const data=%s;
+                const token=new URLSearchParams(location.search).get('token')||'';
                 const el=document.getElementById('rooms');
                 if(!data.length){el.textContent='当前没有播放';}
                 else{
-                  el.innerHTML=data.map(r=>`<div class="card"><b>${r.player}</b><br>
+                  el.innerHTML=data.map(r=>`<div class="card" data-player="${r.player}"><b>${r.player}</b><br>
                   ${r.playing}<br><small>${Math.round(r.position/1000)}s /
                   ${Math.round(r.duration/1000)}s · 队列 ${r.queue}</small></div>`).join('');
                 }
+                document.querySelectorAll('.card').forEach(card=>{
+                  card.onclick=()=>{
+                    const p=card.dataset.player;
+                    document.getElementById('player').src=
+                      '/audio?player='+encodeURIComponent(p)+'&token='+encodeURIComponent(token);
+                  };
+                });
                 </script></body></html>
                 """.formatted(data);
     }
