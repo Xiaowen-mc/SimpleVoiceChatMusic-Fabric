@@ -8,6 +8,7 @@ import com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler;
 import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
+import dev.klash.svcm.fabric.audio.CatalogueStore;
 import dev.klash.svcm.fabric.audio.MusicManager;
 import dev.klash.svcm.fabric.config.Lang;
 import dev.klash.svcm.fabric.source.BilibiliApi;
@@ -63,6 +64,10 @@ public final class MusicCommand {
                         .then(Commands.literal("off").executes(ctx -> loop(ctx, MusicManager.LoopMode.OFF)))
                         .then(Commands.literal("one").executes(ctx -> loop(ctx, MusicManager.LoopMode.ONE)))
                         .then(Commands.literal("all").executes(ctx -> loop(ctx, MusicManager.LoopMode.ALL))))
+                .then(Commands.literal("collect").executes(MusicCommand::collect))
+                .then(Commands.literal("favourites").executes(MusicCommand::favourites))
+                .then(Commands.literal("catalogue")
+                        .then(Commands.literal("list").executes(MusicCommand::favourites)))
                 .then(Commands.literal("menu").executes(ctx -> {
                     ctx.getSource().sendSuccess(() ->
                             c(ChatFormatting.YELLOW, "图形菜单需要安装客户端模组"), false);
@@ -264,6 +269,56 @@ public final class MusicCommand {
         }, "svcm-search");
         worker.setDaemon(true);
         worker.start();
+
+        return 1;
+    }
+
+    private static int collect(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        MusicManager.Session session = MusicManager.get().session(player);
+        AudioTrack track = session.player().getPlayingTrack();
+
+        if (track == null) {
+            error(ctx, "当前没有播放");
+            return 1;
+        }
+
+        boolean added = CatalogueStore.add(player.getUUID(), track.getIdentifier(),
+                track.getInfo().title, track.getInfo().author);
+        reply(ctx, c(added ? ChatFormatting.GREEN : ChatFormatting.YELLOW,
+                added ? "已收藏：" + title(track) : "已在收藏中"));
+        return 1;
+    }
+
+    private static int favourites(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        var entries = CatalogueStore.list(player.getUUID());
+
+        if (entries.isEmpty()) {
+            reply(ctx, c(ChatFormatting.GRAY, "收藏夹为空，用 /music collect 收藏当前歌曲"));
+            return 1;
+        }
+
+        reply(ctx, c(ChatFormatting.AQUA, "—— 收藏 (" + entries.size() + ") ——"));
+        int index = 1;
+
+        for (var entry : entries) {
+            String label = entry.artist().isBlank() ? entry.title() : entry.artist() + " - " + entry.title();
+            reply(ctx, Component.literal("  " + index + ". " + label).withStyle(ChatFormatting.WHITE)
+                    .append(Component.literal("  "))
+                    .append(clickable("[播放]", ChatFormatting.GREEN, "/music play " + entry.url(), "点击播放")));
+            index++;
+        }
 
         return 1;
     }
