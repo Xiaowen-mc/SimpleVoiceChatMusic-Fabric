@@ -64,6 +64,7 @@ public final class MusicCommand {
                         .then(Commands.literal("off").executes(ctx -> loop(ctx, MusicManager.LoopMode.OFF)))
                         .then(Commands.literal("one").executes(ctx -> loop(ctx, MusicManager.LoopMode.ONE)))
                         .then(Commands.literal("all").executes(ctx -> loop(ctx, MusicManager.LoopMode.ALL))))
+                .then(Commands.literal("listen").executes(MusicCommand::listen))
                 .then(Commands.literal("login")
                         .then(Commands.argument("source", StringArgumentType.word())
                                 .then(Commands.argument("cookie", StringArgumentType.greedyString())
@@ -274,6 +275,24 @@ public final class MusicCommand {
         worker.setDaemon(true);
         worker.start();
 
+        return 1;
+    }
+
+    private static int listen(CommandContext<CommandSourceStack> ctx) {
+        var cfg = dev.klash.svcm.fabric.config.ModConfig.class;
+
+        if (!dev.klash.svcm.fabric.config.ModConfig.webEnabled()) {
+            error(ctx, "网页收听未启用（web.enabled: false）");
+            return 1;
+        }
+
+        String token = dev.klash.svcm.fabric.config.ModConfig.webToken();
+        String suffix = token.isEmpty() ? "" : "?token=" + token;
+        reply(ctx, c(ChatFormatting.AQUA, "网页收听：")
+                .append(c(ChatFormatting.WHITE,
+                        "http://localhost:" + dev.klash.svcm.fabric.config.ModConfig.webPort()
+                                + "/" + suffix)));
+        reply(ctx, c(ChatFormatting.GRAY, "把地址中的 localhost 换成服务器地址即可"));
         return 1;
     }
 
