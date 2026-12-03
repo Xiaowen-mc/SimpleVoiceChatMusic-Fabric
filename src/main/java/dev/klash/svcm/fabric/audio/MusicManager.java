@@ -71,11 +71,19 @@ public final class MusicManager {
 
     private void tickDisplays() {
         for (Session session : sessions.values()) {
-            try {
-                session.tickDisplay();
-            } catch (Exception e) {
-                SimpleVoiceChatMusicFabric.LOGGER.debug("display tick: " + e.getMessage());
+            MinecraftServer server = session.server();
+
+            if (server == null) {
+                continue;
             }
+
+            server.execute(() -> {
+                try {
+                    session.tickDisplay();
+                } catch (Exception e) {
+                    SimpleVoiceChatMusicFabric.LOGGER.warn("display tick: " + e.getMessage());
+                }
+            });
         }
     }
 
@@ -100,6 +108,10 @@ public final class MusicManager {
             this.owner = player;
             this.player = playerManager.createPlayer();
             this.player.addListener(this);
+        }
+
+        MinecraftServer server() {
+            return owner.level().getServer();
         }
 
         public AudioPlayer player() {
