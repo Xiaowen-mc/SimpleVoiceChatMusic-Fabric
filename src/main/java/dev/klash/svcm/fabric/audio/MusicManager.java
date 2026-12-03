@@ -130,6 +130,7 @@ public final class MusicManager {
                 channel = api.createStaticAudioChannel(UUID.randomUUID(),
                         api.fromServerLevel(owner.level()), connection);
                 channel.setBypassGroupIsolation(true);
+                channel.addTarget(connection);
                 encoder = api.createEncoder();
 
                 Group group = connection.getGroup();
@@ -168,12 +169,24 @@ public final class MusicManager {
             try {
                 if (player.provide(frame)) {
                     byte[] data = frame.getData();
-                    short[] pcm = new short[data.length / 2];
+                    short[] stereo = new short[data.length / 2];
                     pcmBuffer.clear();
                     pcmBuffer.put(data);
                     pcmBuffer.flip();
-                    pcmBuffer.asShortBuffer().get(pcm);
-                    target.send(encoder.encode(pcm));
+                    pcmBuffer.asShortBuffer().get(stereo);
+                    short[] mono;
+
+                    if (stereo.length >= 1920) {
+                        mono = new short[stereo.length / 2];
+
+                        for (int i = 0; i < mono.length; i++) {
+                            mono[i] = (short) ((stereo[i * 2] + stereo[i * 2 + 1]) / 2);
+                        }
+                    } else {
+                        mono = stereo;
+                    }
+
+                    target.send(encoder.encode(mono));
                 }
             } catch (Exception e) {
                 SimpleVoiceChatMusicFabric.LOGGER.debug("Audio pump error: " + e.getMessage());
