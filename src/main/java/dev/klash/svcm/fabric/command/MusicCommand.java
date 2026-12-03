@@ -97,6 +97,10 @@ public final class MusicCommand {
                     url = NetEaseApi.songUrl(Long.parseLong(query.substring("netease://".length())));
                 } else if (query.startsWith("kugou://") || query.startsWith("kugouconcept://")) {
                     url = KugouApi.songUrl(query);
+                } else if (query.contains("bilibili.com") || query.startsWith("BV")
+                        || query.startsWith("av")) {
+                    var audio = BilibiliApi.resolveFromInput(query);
+                    url = audio == null ? null : audio.url();
                 } else if (query.startsWith("http://") || query.startsWith("https://")) {
                     url = query;
                 } else {
