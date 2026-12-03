@@ -9,7 +9,8 @@
   "environment": "*",
   "entrypoints": {
     "main": ["dev.klash.svcm.fabric.SimpleVoiceChatMusicFabric"],
-    "client": ["dev.klash.svcm.fabric.client.SvcmClient"]
+    "client": ["dev.klash.svcm.fabric.client.SvcmClient"],
+    "voicechat": ["dev.klash.svcm.fabric.voice.SvcmVoicePlugin"]
   },
   "depends": {
     "fabricloader": ">=0.17.0",
