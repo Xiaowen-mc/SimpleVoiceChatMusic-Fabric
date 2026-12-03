@@ -64,6 +64,10 @@ public final class MusicCommand {
                         .then(Commands.literal("off").executes(ctx -> loop(ctx, MusicManager.LoopMode.OFF)))
                         .then(Commands.literal("one").executes(ctx -> loop(ctx, MusicManager.LoopMode.ONE)))
                         .then(Commands.literal("all").executes(ctx -> loop(ctx, MusicManager.LoopMode.ALL))))
+                .then(Commands.literal("login")
+                        .then(Commands.argument("source", StringArgumentType.word())
+                                .then(Commands.argument("cookie", StringArgumentType.greedyString())
+                                        .executes(MusicCommand::login))))
                 .then(Commands.literal("collect").executes(MusicCommand::collect))
                 .then(Commands.literal("favourites").executes(MusicCommand::favourites))
                 .then(Commands.literal("catalogue")
@@ -270,6 +274,24 @@ public final class MusicCommand {
         worker.setDaemon(true);
         worker.start();
 
+        return 1;
+    }
+
+    private static int login(CommandContext<CommandSourceStack> ctx) {
+        String source = StringArgumentType.getString(ctx, "source").toLowerCase();
+        String cookie = StringArgumentType.getString(ctx, "cookie");
+
+        switch (source) {
+            case "kugou" -> KugouApi.setCookie(KugouApi.Platform.STANDARD, cookie);
+            case "kugouconcept" -> KugouApi.setCookie(KugouApi.Platform.CONCEPT, cookie);
+            case "netease" -> NetEaseApi.setCookie(cookie);
+            default -> {
+                error(ctx, "未知音源，可用：kugou / kugouconcept / netease");
+                return 1;
+            }
+        }
+
+        reply(ctx, c(ChatFormatting.GREEN, "已设置 " + source + " 登录凭证（本次运行有效）"));
         return 1;
     }
 
