@@ -1,4 +1,4 @@
-﻿package dev.klash.svcm.fabric.client;
+package dev.klash.svcm.fabric.client;
 
 import net.fabricmc.api.ClientModInitializer;
 

@@ -1,5 +1,5 @@
-﻿plugins {
-    id 'fabric-loom' version '1.11-SNAPSHOT'
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
 }
 
@@ -10,17 +10,18 @@ base { archivesName = project.archives_base_name }
 
 repositories {
     maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.lavalink.dev/releases' }
+    maven { url = 'https://maven.lavalink.dev/snapshots' }
     maven { url = 'https://api.modrinth.com/maven' }
     maven { url = 'https://maven.maxhenkel.de/repository/public' }
 }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-    modCompileOnly "maven.modrinth:simple-voice-chat:${project.svc_version}"
+    compileOnly files("libs/svc.jar")
 
     implementation 'dev.arbjerg:lavaplayer:2.2.6'
     include 'dev.arbjerg:lavaplayer:2.2.6'
@@ -35,8 +36,10 @@ processResources {
 
 java {
     withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_25
-    targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
 }
 
 loom {
