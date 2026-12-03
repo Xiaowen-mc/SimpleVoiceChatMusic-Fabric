@@ -35,6 +35,9 @@ public final class SimpleVoiceChatMusicFabric implements ModInitializer {
                 (handler, sender, server) ->
                         dev.klash.svcm.fabric.voice.SvcmGroups.autoJoin(handler.getPlayer()));
 
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(
+                dev.klash.svcm.fabric.web.WebPlayerServer::start);
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
                 MusicCommand.register(dispatcher));
     }

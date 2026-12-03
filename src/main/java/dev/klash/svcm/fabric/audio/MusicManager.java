@@ -65,6 +65,10 @@ public final class MusicManager {
         return playerManager;
     }
 
+    public Iterable<Session> sessions() {
+        return sessions.values();
+    }
+
     public Session session(ServerPlayer player) {
         return sessions.computeIfAbsent(player.getUUID(), id -> new Session(player));
     }
@@ -112,6 +116,25 @@ public final class MusicManager {
 
         MinecraftServer server() {
             return owner.level().getServer();
+        }
+
+        public String ownerName() {
+            return owner.getName().getString();
+        }
+
+        public String currentTitle() {
+            AudioTrack track = player.getPlayingTrack();
+            return track == null ? "" : track.getInfo().title;
+        }
+
+        public long positionMs() {
+            AudioTrack track = player.getPlayingTrack();
+            return track == null ? 0L : track.getPosition();
+        }
+
+        public long durationMs() {
+            AudioTrack track = player.getPlayingTrack();
+            return track == null ? 0L : track.getDuration();
         }
 
         public AudioPlayer player() {
