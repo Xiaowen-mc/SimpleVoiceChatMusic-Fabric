@@ -137,7 +137,22 @@ public final class MusicCommand {
                 }
 
                 String finalUrl = url;
-                ctx.getSource().getServer().execute(() -> load(ctx, session, finalUrl, query));
+                String metaTitle = null;
+                String metaArtist = null;
+
+                if (!query.startsWith("http") && !query.startsWith("kugou")
+                        && !query.startsWith("netease") && !query.contains("bilibili.com")) {
+                    var found = KugouApi.search(query, 1, 1);
+
+                    if (!found.isEmpty()) {
+                        metaTitle = found.get(0).title();
+                        metaArtist = found.get(0).artist();
+                    }
+                }
+
+                String finalTitle = metaTitle;
+                String finalArtist = metaArtist;
+                ctx.getSource().getServer().execute(() -> load(ctx, session, finalUrl, query, finalTitle, finalArtist));
             } catch (Exception e) {
                 error(ctx, "解析异常：" + e.getMessage());
             }
@@ -149,12 +164,14 @@ public final class MusicCommand {
     }
 
     private static void load(CommandContext<CommandSourceStack> ctx, MusicManager.Session session,
-                             String url, String query) {
+                             String url, String query, String metaTitle, String metaArtist) {
         MusicManager.get().playerManager().loadItemOrdered(session, url, new AudioLoadResultHandler() {
             @Override
             public void trackLoaded(AudioTrack track) {
                 session.enqueue(track);
-                session.setInfo(url, track.getInfo().title, track.getInfo().author);
+                session.setInfo(url,
+                        metaTitle == null ? track.getInfo().title : metaTitle,
+                        metaArtist == null ? track.getInfo().author : metaArtist);
                 reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(track))));
             }
 
@@ -168,7 +185,9 @@ public final class MusicCommand {
                 }
 
                 session.enqueue(tracks.get(0));
-                session.setInfo(url, tracks.get(0).getInfo().title, tracks.get(0).getInfo().author);
+                session.setInfo(url,
+                        metaTitle == null ? tracks.get(0).getInfo().title : metaTitle,
+                        metaArtist == null ? tracks.get(0).getInfo().author : metaArtist);
                 reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(tracks.get(0)))));
             }
 
