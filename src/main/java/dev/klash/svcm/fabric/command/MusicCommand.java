@@ -12,19 +12,33 @@ import dev.klash.svcm.fabric.audio.MusicManager;
 import dev.klash.svcm.fabric.source.BilibiliApi;
 import dev.klash.svcm.fabric.source.KugouApi;
 import dev.klash.svcm.fabric.source.NetEaseApi;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.List;
 
 /**
- * /music 命令（里程碑 1：播放 / 搜索 / 队列 / 控制）。
+ * /music 命令：播放 / 搜索 / 队列 / 控制。
  */
 public final class MusicCommand {
 
     private MusicCommand() {
+    }
+
+    private static net.minecraft.network.chat.MutableComponent c(ChatFormatting color, String text) {
+        return Component.literal(text).withStyle(color);
+    }
+
+    private static Component clickable(String text, ChatFormatting color, String command, String hover) {
+        return Component.literal(text).withStyle(style -> style
+                .withColor(color)
+                .withClickEvent(new ClickEvent.RunCommand(command))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal(hover))));
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -36,7 +50,7 @@ public final class MusicCommand {
                         .then(Commands.argument("query", StringArgumentType.greedyString())
                                 .executes(MusicCommand::search)))
                 .then(Commands.literal("queue").executes(MusicCommand::queue))
-                .then(Commands.literal("now-playing").executes(MusicCommand::now))
+                .then(Commands.literal("now-playing").executes(MusicCommand::queue))
                 .then(Commands.literal("skip").executes(MusicCommand::skip))
                 .then(Commands.literal("pause").executes(ctx -> pause(ctx, true)))
                 .then(Commands.literal("resume").executes(ctx -> pause(ctx, false)))
@@ -49,9 +63,18 @@ public final class MusicCommand {
                         .then(Commands.literal("one").executes(ctx -> loop(ctx, MusicManager.LoopMode.ONE)))
                         .then(Commands.literal("all").executes(ctx -> loop(ctx, MusicManager.LoopMode.ALL))))
                 .then(Commands.literal("menu").executes(ctx -> {
-                    ctx.getSource().sendSuccess(() -> Component.literal("图形菜单需要安装客户端模组"), false);
+                    ctx.getSource().sendSuccess(() ->
+                            c(ChatFormatting.YELLOW, "图形菜单需要安装客户端模组"), false);
                     return 1;
                 })));
+    }
+
+    private static void reply(CommandContext<CommandSourceStack> ctx, Component component) {
+        ctx.getSource().sendSuccess(() -> component, false);
+    }
+
+    private static void error(CommandContext<CommandSourceStack> ctx, String text) {
+        ctx.getSource().sendFailure(c(ChatFormatting.RED, text));
     }
 
     private static int play(CommandContext<CommandSourceStack> ctx) {
@@ -63,15 +86,14 @@ public final class MusicCommand {
         }
 
         MusicManager.Session session = MusicManager.get().session(player);
-        ctx.getSource().sendSuccess(() -> Component.literal("正在解析：" + query), false);
+        reply(ctx, c(ChatFormatting.GRAY, "正在解析：" + query));
 
         Thread worker = new Thread(() -> {
             try {
                 String url;
 
                 if (query.startsWith("netease://")) {
-                    long id = Long.parseLong(query.substring("netease://".length()));
-                    url = NetEaseApi.songUrl(id);
+                    url = NetEaseApi.songUrl(Long.parseLong(query.substring("netease://".length())));
                 } else if (query.startsWith("kugou://") || query.startsWith("kugouconcept://")) {
                     url = KugouApi.songUrl(query);
                 } else if (query.startsWith("http://") || query.startsWith("https://")) {
@@ -80,7 +102,7 @@ public final class MusicCommand {
                     var songs = KugouApi.search(query, 8, 1);
 
                     if (songs.isEmpty()) {
-                        ctx.getSource().sendFailure(Component.literal("没有找到：" + query));
+                        error(ctx, "没有找到：" + query);
                         return;
                     }
 
@@ -99,21 +121,20 @@ public final class MusicCommand {
                     }
 
                     if (url == null || url.isBlank()) {
-                        ctx.getSource().sendFailure(Component.literal(
-                                "当前结果都不可播放（多为 VIP 歌曲），请换个关键词或使用直链"));
+                        error(ctx, "当前结果都不可播放（多为 VIP 歌曲），请换关键词或使用直链");
                         return;
                     }
                 }
 
                 if (url == null || url.isBlank()) {
-                    ctx.getSource().sendFailure(Component.literal("解析失败：" + query));
+                    error(ctx, "解析失败：" + query);
                     return;
                 }
 
                 String finalUrl = url;
                 ctx.getSource().getServer().execute(() -> load(ctx, session, finalUrl, query));
             } catch (Exception e) {
-                ctx.getSource().sendFailure(Component.literal("解析异常：" + e.getMessage()));
+                error(ctx, "解析异常：" + e.getMessage());
             }
         }, "svcm-resolve");
         worker.setDaemon(true);
@@ -128,75 +149,83 @@ public final class MusicCommand {
             @Override
             public void trackLoaded(AudioTrack track) {
                 session.enqueue(track);
-                ctx.getSource().sendSuccess(() -> Component.literal("已加入队列：" + title(track)), false);
+                reply(ctx, c(ChatFormatting.GREEN, "已加入队列：" + title(track)));
             }
 
             @Override
             public void playlistLoaded(AudioPlaylist playlist) {
-                var tracks = playlist.getTracks();
+                List<AudioTrack> tracks = playlist.getTracks();
 
                 if (tracks.isEmpty()) {
-                    ctx.getSource().sendFailure(Component.literal("没有找到结果"));
+                    error(ctx, "没有找到结果");
                     return;
                 }
 
                 session.enqueue(tracks.get(0));
-                ctx.getSource().sendSuccess(() -> Component.literal("已加入队列：" + title(tracks.get(0))), false);
+                reply(ctx, c(ChatFormatting.GREEN, "已加入队列：" + title(tracks.get(0))));
             }
 
             @Override
             public void noMatches() {
-                ctx.getSource().sendFailure(Component.literal("播放失败：" + query));
+                error(ctx, "播放失败：" + query);
             }
 
             @Override
             public void loadFailed(FriendlyException exception) {
-                ctx.getSource().sendFailure(Component.literal("播放失败：" + exception.getMessage()));
+                error(ctx, "播放失败：" + exception.getMessage());
             }
         });
     }
 
     private static int search(CommandContext<CommandSourceStack> ctx) {
         String query = StringArgumentType.getString(ctx, "query");
-        ctx.getSource().sendSuccess(() -> Component.literal("搜索中：" + query), false);
+        reply(ctx, c(ChatFormatting.GRAY, "搜索中：" + query));
 
         Thread worker = new Thread(() -> {
-            StringBuilder out = new StringBuilder();
-
             try {
-                out.append("B站：\n");
+                reply(ctx, c(ChatFormatting.AQUA, "—— B站 ——"));
+
                 for (var video : BilibiliApi.search(query, 5)) {
-                    out.append("  ").append(video.title()).append(" / ").append(video.author())
-                            .append("  → /music play https://www.bilibili.com/video/")
-                            .append(video.bvid()).append("\n");
+                    var line = Component.literal("  " + video.title())
+                            .withStyle(ChatFormatting.WHITE)
+                            .append(Component.literal(" / " + video.author()).withStyle(ChatFormatting.GRAY))
+                            .append(Component.literal("  "))
+                            .append(clickable("[播放]", ChatFormatting.GREEN,
+                                    "/music play https://www.bilibili.com/video/" + video.bvid(),
+                                    "点击播放"));
+                    reply(ctx, line);
                 }
             } catch (Exception e) {
-                out.append("B站搜索失败：").append(e.getMessage()).append("\n");
+                error(ctx, "B站搜索失败：" + e.getMessage());
             }
 
             try {
-                out.append("酷狗：\n");
+                reply(ctx, c(ChatFormatting.AQUA, "—— 酷狗 ——"));
+
                 for (var song : KugouApi.search(query, 5, 1)) {
-                    out.append("  ").append(song.displayName())
-                            .append(song.vip() ? " [VIP]" : "").append("\n");
+                    var line = Component.literal("  " + song.displayName())
+                            .withStyle(song.vip() ? ChatFormatting.GOLD : ChatFormatting.WHITE)
+                            .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD));
+                    reply(ctx, line);
                 }
             } catch (Exception e) {
-                out.append("酷狗搜索失败：").append(e.getMessage()).append("\n");
+                error(ctx, "酷狗搜索失败：" + e.getMessage());
             }
 
             try {
-                out.append("网易云：\n");
+                reply(ctx, c(ChatFormatting.AQUA, "—— 网易云 ——"));
+
                 for (var song : NetEaseApi.search(query, 5)) {
-                    out.append("  ").append(song.artist()).append(" - ").append(song.title())
-                            .append("  → /music play netease://").append(song.id()).append("\n");
+                    var line = Component.literal("  " + song.artist() + " - " + song.title())
+                            .withStyle(ChatFormatting.WHITE)
+                            .append(Component.literal("  "))
+                            .append(clickable("[播放]", ChatFormatting.GREEN,
+                                    "/music play netease://" + song.id(), "点击播放"));
+                    reply(ctx, line);
                 }
             } catch (Exception e) {
-                out.append("网易云搜索失败：").append(e.getMessage()).append("\n");
+                error(ctx, "网易云搜索失败：" + e.getMessage());
             }
-
-            String text = out.toString();
-            ctx.getSource().getServer().execute(() -> ctx.getSource().sendSuccess(
-                    () -> Component.literal(text), false));
         }, "svcm-search");
         worker.setDaemon(true);
         worker.start();
@@ -214,14 +243,10 @@ public final class MusicCommand {
         MusicManager.Session session = MusicManager.get().session(player);
         AudioTrack current = session.player().getPlayingTrack();
 
-        ctx.getSource().sendSuccess(() -> Component.literal(
-                "当前：" + (current == null ? "无" : title(current))
-                        + " | 队列：" + session.queue().size() + " 首"), false);
+        reply(ctx, c(ChatFormatting.AQUA, "当前：")
+                .append(c(ChatFormatting.WHITE, current == null ? "无" : title(current)))
+                .append(c(ChatFormatting.GRAY, " | 队列：" + session.queue().size() + " 首")));
         return 1;
-    }
-
-    private static int now(CommandContext<CommandSourceStack> ctx) {
-        return queue(ctx);
     }
 
     private static int skip(CommandContext<CommandSourceStack> ctx) {
@@ -239,7 +264,7 @@ public final class MusicCommand {
             session.player().startTrack(next, false);
         }
 
-        ctx.getSource().sendSuccess(() -> Component.literal("已切歌"), false);
+        reply(ctx, c(ChatFormatting.GREEN, "已切歌"));
         return 1;
     }
 
@@ -251,7 +276,7 @@ public final class MusicCommand {
         }
 
         MusicManager.get().session(player).player().setPaused(paused);
-        ctx.getSource().sendSuccess(() -> Component.literal(paused ? "已暂停" : "已继续"), false);
+        reply(ctx, c(ChatFormatting.GREEN, paused ? "已暂停" : "已继续"));
         return 1;
     }
 
@@ -265,7 +290,7 @@ public final class MusicCommand {
         MusicManager.Session session = MusicManager.get().session(player);
         session.queue().clear();
         session.player().stopTrack();
-        ctx.getSource().sendSuccess(() -> Component.literal("已停止并清空队列"), false);
+        reply(ctx, c(ChatFormatting.GREEN, "已停止并清空队列"));
         return 1;
     }
 
@@ -278,7 +303,7 @@ public final class MusicCommand {
 
         int value = IntegerArgumentType.getInteger(ctx, "value");
         MusicManager.get().session(player).volume(value);
-        ctx.getSource().sendSuccess(() -> Component.literal("音量：" + value), false);
+        reply(ctx, c(ChatFormatting.GREEN, "音量：" + value));
         return 1;
     }
 
@@ -290,7 +315,7 @@ public final class MusicCommand {
         }
 
         MusicManager.get().session(player).loop(mode);
-        ctx.getSource().sendSuccess(() -> Component.literal("循环模式：" + mode.name().toLowerCase()), false);
+        reply(ctx, c(ChatFormatting.GREEN, "循环模式：" + mode.name().toLowerCase()));
         return 1;
     }
 
