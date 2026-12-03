@@ -370,6 +370,7 @@ public final class WebPlayerServer {
                   dockEl.classList.add('show');
                   nowEl.innerHTML = '<b>' + esc(room.player) + ' · ' + esc(room.title || '未知歌曲') + '</b>'
                     + '<small>' + esc(room.artist || '') + '</small>';
+                  if (room.paused && !audio.paused && audio.dataset.player === room.player) audio.pause();
                   const key = room.player + '|' + room.title + '|' + room.duration;
                   if (key !== currentKey) attach(room, audio.src !== '' && !audio.paused);
                 }
