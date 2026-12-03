@@ -255,7 +255,6 @@ public final class MusicManager {
                         api.fromServerLevel(owner.level()), connection);
                 channel.setBypassGroupIsolation(true);
                 channel.addTarget(connection);
-                channel.addTarget(connection);
                 encoder = api.createEncoder();
 
                 Group group = connection.getGroup();
