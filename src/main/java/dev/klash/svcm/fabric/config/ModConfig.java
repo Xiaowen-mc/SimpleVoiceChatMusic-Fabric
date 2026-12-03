@@ -18,6 +18,10 @@ public final class ModConfig {
             music:
               max-queue-size: 1000
               default-volume: 100
+              default-source: all
+              per-source-limit: 5
+              default-group: 音乐
+              auto-join-group: true
 
             sources:
               kugou:
@@ -98,6 +102,26 @@ public final class ModConfig {
 
     public static boolean lyricsEnabled() {
         Object value = get("lyrics.enabled");
+        return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static String defaultSource() {
+        Object value = get("music.default-source");
+        return value == null ? "all" : String.valueOf(value).trim().toLowerCase();
+    }
+
+    public static int perSourceLimit() {
+        Object value = get("music.per-source-limit");
+        return value instanceof Number number ? Math.max(1, Math.min(30, number.intValue())) : 5;
+    }
+
+    public static String defaultGroup() {
+        Object value = get("music.default-group");
+        return value == null ? "音乐" : String.valueOf(value).trim();
+    }
+
+    public static boolean autoJoinGroup() {
+        Object value = get("music.auto-join-group");
         return !(value instanceof Boolean bool) || bool;
     }
 

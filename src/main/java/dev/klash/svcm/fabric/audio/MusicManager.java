@@ -292,6 +292,7 @@ public final class MusicManager {
             }
 
             try {
+                dev.klash.svcm.fabric.voice.SvcmGroups.autoJoin(owner);
                 VoicechatConnection connection = api.getConnectionOf(owner.getUUID());
 
                 if (connection == null) {

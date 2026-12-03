@@ -206,11 +206,16 @@ public final class MusicCommand {
         String query = StringArgumentType.getString(ctx, "query");
         reply(ctx, c(ChatFormatting.GRAY, Lang.tr("search.searching", "query", query)));
 
+        int limit = dev.klash.svcm.fabric.config.ModConfig.perSourceLimit();
+        String mode = dev.klash.svcm.fabric.config.ModConfig.defaultSource();
+        boolean all = mode.equals("all");
+
         Thread worker = new Thread(() -> {
             try {
+                if (all || mode.equals("bilibili")) {
                 reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "B站")));
 
-                for (var video : BilibiliApi.search(query, 5)) {
+                for (var video : BilibiliApi.search(query, limit)) {
                     var line = Component.literal("  " + video.title())
                             .withStyle(ChatFormatting.WHITE)
                             .append(Component.literal(" / " + video.author()).withStyle(ChatFormatting.GRAY))
@@ -220,33 +225,38 @@ public final class MusicCommand {
                                     "点击播放"));
                     reply(ctx, line);
                 }
+                }
             } catch (Exception e) {
                 error(ctx, Lang.tr("search.failed", "reason", "B站: " + e.getMessage()));
             }
 
             try {
+                if (all || mode.equals("kugou")) {
                 reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "酷狗")));
 
-                for (var song : KugouApi.search(query, 5, 1)) {
+                for (var song : KugouApi.search(query, limit, 1)) {
                     var line = Component.literal("  " + song.displayName())
                             .withStyle(song.vip() ? ChatFormatting.GOLD : ChatFormatting.WHITE)
                             .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD));
                     reply(ctx, line);
+                }
                 }
             } catch (Exception e) {
                 error(ctx, Lang.tr("search.failed", "reason", "酷狗: " + e.getMessage()));
             }
 
             try {
+                if (all || mode.equals("netease")) {
                 reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "网易云")));
 
-                for (var song : NetEaseApi.search(query, 5)) {
+                for (var song : NetEaseApi.search(query, limit)) {
                     var line = Component.literal("  " + song.artist() + " - " + song.title())
                             .withStyle(ChatFormatting.WHITE)
                             .append(Component.literal("  "))
                             .append(clickable("[播放]", ChatFormatting.GREEN,
                                     "/music play netease://" + song.id(), "点击播放"));
                     reply(ctx, line);
+                }
                 }
             } catch (Exception e) {
                 error(ctx, Lang.tr("search.failed", "reason", "网易云: " + e.getMessage()));
