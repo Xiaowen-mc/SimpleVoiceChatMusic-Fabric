@@ -92,6 +92,8 @@ public final class MusicCommand {
         Thread worker = new Thread(() -> {
             try {
                 String url;
+                String chosenTitle = null;
+                String chosenArtist = null;
 
                 if (query.startsWith("netease://")) {
                     url = NetEaseApi.songUrl(Long.parseLong(query.substring("netease://".length())));
@@ -112,12 +114,22 @@ public final class MusicCommand {
                     }
 
                     url = null;
+                    boolean loggedIn = !KugouApi.cookie(KugouApi.Platform.STANDARD).isBlank();
+                    chosenTitle = null;
+                    chosenArtist = null;
 
                     for (var song : songs) {
-                        try {
-                            url = KugouApi.songUrl(song.identifier());
+                        if (song.vip() && !loggedIn) {
+                            continue;
+                        }
 
-                            if (url != null && !url.isBlank()) {
+                        try {
+                            String resolved = KugouApi.songUrl(song.identifier());
+
+                            if (resolved != null && !resolved.isBlank()) {
+                                url = resolved;
+                                chosenTitle = song.title();
+                                chosenArtist = song.artist();
                                 break;
                             }
                         } catch (Exception ignored) {
@@ -137,21 +149,8 @@ public final class MusicCommand {
                 }
 
                 String finalUrl = url;
-                String metaTitle = null;
-                String metaArtist = null;
-
-                if (!query.startsWith("http") && !query.startsWith("kugou")
-                        && !query.startsWith("netease") && !query.contains("bilibili.com")) {
-                    var found = KugouApi.search(query, 1, 1);
-
-                    if (!found.isEmpty()) {
-                        metaTitle = found.get(0).title();
-                        metaArtist = found.get(0).artist();
-                    }
-                }
-
-                String finalTitle = metaTitle;
-                String finalArtist = metaArtist;
+                String finalTitle = chosenTitle;
+                String finalArtist = chosenArtist;
                 ctx.getSource().getServer().execute(() -> load(ctx, session, finalUrl, query, finalTitle, finalArtist));
             } catch (Exception e) {
                 error(ctx, "解析异常：" + e.getMessage());
