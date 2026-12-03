@@ -13,6 +13,8 @@ public final class SimpleVoiceChatMusicFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         LOGGER.info("SimpleVoiceChatMusic (Fabric) initializing");
+        dev.klash.svcm.fabric.config.ModConfig.load();
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
                 MusicCommand.register(dispatcher));
     }
