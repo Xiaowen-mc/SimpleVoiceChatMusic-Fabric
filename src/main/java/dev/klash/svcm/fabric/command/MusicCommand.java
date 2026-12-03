@@ -9,6 +9,9 @@ import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import dev.klash.svcm.fabric.audio.MusicManager;
+import dev.klash.svcm.fabric.source.BilibiliApi;
+import dev.klash.svcm.fabric.source.KugouApi;
+import dev.klash.svcm.fabric.source.NetEaseApi;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -60,9 +63,50 @@ public final class MusicCommand {
         }
 
         MusicManager.Session session = MusicManager.get().session(player);
-        ctx.getSource().sendSuccess(() -> Component.literal("正在加载：" + query), false);
+        ctx.getSource().sendSuccess(() -> Component.literal("正在解析：" + query), false);
 
-        MusicManager.get().playerManager().loadItemOrdered(session, query, new AudioLoadResultHandler() {
+        Thread worker = new Thread(() -> {
+            try {
+                String url;
+
+                if (query.startsWith("netease://")) {
+                    long id = Long.parseLong(query.substring("netease://".length()));
+                    url = NetEaseApi.songUrl(id);
+                } else if (query.startsWith("kugou://") || query.startsWith("kugouconcept://")) {
+                    url = KugouApi.songUrl(query);
+                } else if (query.startsWith("http://") || query.startsWith("https://")) {
+                    url = query;
+                } else {
+                    var songs = KugouApi.search(query, 1, 1);
+
+                    if (songs.isEmpty()) {
+                        ctx.getSource().sendFailure(Component.literal("没有找到：" + query));
+                        return;
+                    }
+
+                    url = KugouApi.songUrl(songs.get(0).identifier());
+                }
+
+                if (url == null || url.isBlank()) {
+                    ctx.getSource().sendFailure(Component.literal("解析失败：" + query));
+                    return;
+                }
+
+                String finalUrl = url;
+                ctx.getSource().getServer().execute(() -> load(ctx, session, finalUrl, query));
+            } catch (Exception e) {
+                ctx.getSource().sendFailure(Component.literal("解析异常：" + e.getMessage()));
+            }
+        }, "svcm-resolve");
+        worker.setDaemon(true);
+        worker.start();
+
+        return 1;
+    }
+
+    private static void load(CommandContext<CommandSourceStack> ctx, MusicManager.Session session,
+                             String url, String query) {
+        MusicManager.get().playerManager().loadItemOrdered(session, url, new AudioLoadResultHandler() {
             @Override
             public void trackLoaded(AudioTrack track) {
                 session.enqueue(track);
@@ -71,35 +115,74 @@ public final class MusicCommand {
 
             @Override
             public void playlistLoaded(AudioPlaylist playlist) {
-                List<AudioTrack> tracks = playlist.getTracks();
+                var tracks = playlist.getTracks();
 
                 if (tracks.isEmpty()) {
                     ctx.getSource().sendFailure(Component.literal("没有找到结果"));
                     return;
                 }
 
-                AudioTrack first = tracks.get(0);
-                session.enqueue(first);
-                ctx.getSource().sendSuccess(() -> Component.literal("已加入队列：" + title(first)), false);
+                session.enqueue(tracks.get(0));
+                ctx.getSource().sendSuccess(() -> Component.literal("已加入队列：" + title(tracks.get(0))), false);
             }
 
             @Override
             public void noMatches() {
-                ctx.getSource().sendFailure(Component.literal("没有找到：" + query));
+                ctx.getSource().sendFailure(Component.literal("播放失败：" + query));
             }
 
             @Override
             public void loadFailed(FriendlyException exception) {
-                ctx.getSource().sendFailure(Component.literal("加载失败：" + exception.getMessage()));
+                ctx.getSource().sendFailure(Component.literal("播放失败：" + exception.getMessage()));
             }
         });
-
-        return 1;
     }
 
     private static int search(CommandContext<CommandSourceStack> ctx) {
-        // 里程碑 1 暂用 lavaplayer 搜索（后续接四家音源）
-        ctx.getSource().sendSuccess(() -> Component.literal("搜索功能将在音源接入后开放"), false);
+        String query = StringArgumentType.getString(ctx, "query");
+        ctx.getSource().sendSuccess(() -> Component.literal("搜索中：" + query), false);
+
+        Thread worker = new Thread(() -> {
+            StringBuilder out = new StringBuilder();
+
+            try {
+                out.append("B站：\n");
+                for (var video : BilibiliApi.search(query, 5)) {
+                    out.append("  ").append(video.title()).append(" / ").append(video.author())
+                            .append("  → /music play https://www.bilibili.com/video/")
+                            .append(video.bvid()).append("\n");
+                }
+            } catch (Exception e) {
+                out.append("B站搜索失败：").append(e.getMessage()).append("\n");
+            }
+
+            try {
+                out.append("酷狗：\n");
+                for (var song : KugouApi.search(query, 5, 1)) {
+                    out.append("  ").append(song.displayName())
+                            .append(song.vip() ? " [VIP]" : "").append("\n");
+                }
+            } catch (Exception e) {
+                out.append("酷狗搜索失败：").append(e.getMessage()).append("\n");
+            }
+
+            try {
+                out.append("网易云：\n");
+                for (var song : NetEaseApi.search(query, 5)) {
+                    out.append("  ").append(song.artist()).append(" - ").append(song.title())
+                            .append("  → /music play netease://").append(song.id()).append("\n");
+                }
+            } catch (Exception e) {
+                out.append("网易云搜索失败：").append(e.getMessage()).append("\n");
+            }
+
+            String text = out.toString();
+            ctx.getSource().getServer().execute(() -> ctx.getSource().sendSuccess(
+                    () -> Component.literal(text), false));
+        }, "svcm-search");
+        worker.setDaemon(true);
+        worker.start();
+
         return 1;
     }
 
