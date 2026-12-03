@@ -170,10 +170,8 @@ public final class MusicManager {
                 if (player.provide(frame)) {
                     byte[] data = frame.getData();
                     short[] stereo = new short[data.length / 2];
-                    pcmBuffer.clear();
-                    pcmBuffer.put(data);
-                    pcmBuffer.flip();
-                    pcmBuffer.asShortBuffer().get(stereo);
+                    java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                            .asShortBuffer().get(stereo);
                     short[] mono;
 
                     if (stereo.length >= 1920) {
