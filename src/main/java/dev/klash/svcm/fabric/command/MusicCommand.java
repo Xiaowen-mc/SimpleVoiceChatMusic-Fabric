@@ -9,6 +9,7 @@ import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import dev.klash.svcm.fabric.audio.MusicManager;
+import dev.klash.svcm.fabric.config.Lang;
 import dev.klash.svcm.fabric.source.BilibiliApi;
 import dev.klash.svcm.fabric.source.KugouApi;
 import dev.klash.svcm.fabric.source.NetEaseApi;
@@ -86,7 +87,7 @@ public final class MusicCommand {
         }
 
         MusicManager.Session session = MusicManager.get().session(player);
-        reply(ctx, c(ChatFormatting.GRAY, "正在解析：" + query));
+        reply(ctx, c(ChatFormatting.GRAY, Lang.tr("play.resolving", "query", query)));
 
         Thread worker = new Thread(() -> {
             try {
@@ -102,7 +103,7 @@ public final class MusicCommand {
                     var songs = KugouApi.search(query, 8, 1);
 
                     if (songs.isEmpty()) {
-                        error(ctx, "没有找到：" + query);
+                        error(ctx, Lang.tr("play.not-found", "query", query));
                         return;
                     }
 
@@ -121,13 +122,13 @@ public final class MusicCommand {
                     }
 
                     if (url == null || url.isBlank()) {
-                        error(ctx, "当前结果都不可播放（多为 VIP 歌曲），请换关键词或使用直链");
+                        error(ctx, Lang.tr("play.vip-only"));
                         return;
                     }
                 }
 
                 if (url == null || url.isBlank()) {
-                    error(ctx, "解析失败：" + query);
+                    error(ctx, Lang.tr("play.failed", "reason", query));
                     return;
                 }
 
@@ -149,7 +150,7 @@ public final class MusicCommand {
             @Override
             public void trackLoaded(AudioTrack track) {
                 session.enqueue(track);
-                reply(ctx, c(ChatFormatting.GREEN, "已加入队列：" + title(track)));
+                reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(track))));
             }
 
             @Override
@@ -162,28 +163,28 @@ public final class MusicCommand {
                 }
 
                 session.enqueue(tracks.get(0));
-                reply(ctx, c(ChatFormatting.GREEN, "已加入队列：" + title(tracks.get(0))));
+                reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(tracks.get(0)))));
             }
 
             @Override
             public void noMatches() {
-                error(ctx, "播放失败：" + query);
+                error(ctx, Lang.tr("play.failed", "reason", query));
             }
 
             @Override
             public void loadFailed(FriendlyException exception) {
-                error(ctx, "播放失败：" + exception.getMessage());
+                error(ctx, Lang.tr("play.failed", "reason", String.valueOf(exception.getMessage())));
             }
         });
     }
 
     private static int search(CommandContext<CommandSourceStack> ctx) {
         String query = StringArgumentType.getString(ctx, "query");
-        reply(ctx, c(ChatFormatting.GRAY, "搜索中：" + query));
+        reply(ctx, c(ChatFormatting.GRAY, Lang.tr("search.searching", "query", query)));
 
         Thread worker = new Thread(() -> {
             try {
-                reply(ctx, c(ChatFormatting.AQUA, "—— B站 ——"));
+                reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "B站")));
 
                 for (var video : BilibiliApi.search(query, 5)) {
                     var line = Component.literal("  " + video.title())
@@ -196,11 +197,11 @@ public final class MusicCommand {
                     reply(ctx, line);
                 }
             } catch (Exception e) {
-                error(ctx, "B站搜索失败：" + e.getMessage());
+                error(ctx, Lang.tr("search.failed", "reason", "B站: " + e.getMessage()));
             }
 
             try {
-                reply(ctx, c(ChatFormatting.AQUA, "—— 酷狗 ——"));
+                reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "酷狗")));
 
                 for (var song : KugouApi.search(query, 5, 1)) {
                     var line = Component.literal("  " + song.displayName())
@@ -209,11 +210,11 @@ public final class MusicCommand {
                     reply(ctx, line);
                 }
             } catch (Exception e) {
-                error(ctx, "酷狗搜索失败：" + e.getMessage());
+                error(ctx, Lang.tr("search.failed", "reason", "酷狗: " + e.getMessage()));
             }
 
             try {
-                reply(ctx, c(ChatFormatting.AQUA, "—— 网易云 ——"));
+                reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "网易云")));
 
                 for (var song : NetEaseApi.search(query, 5)) {
                     var line = Component.literal("  " + song.artist() + " - " + song.title())
@@ -224,7 +225,7 @@ public final class MusicCommand {
                     reply(ctx, line);
                 }
             } catch (Exception e) {
-                error(ctx, "网易云搜索失败：" + e.getMessage());
+                error(ctx, Lang.tr("search.failed", "reason", "网易云: " + e.getMessage()));
             }
         }, "svcm-search");
         worker.setDaemon(true);
@@ -243,7 +244,7 @@ public final class MusicCommand {
         MusicManager.Session session = MusicManager.get().session(player);
         AudioTrack current = session.player().getPlayingTrack();
 
-        reply(ctx, c(ChatFormatting.AQUA, "当前：")
+        reply(ctx, c(ChatFormatting.AQUA, Lang.tr("queue.current", "track", current == null ? "无" : title(current), "count", String.valueOf(session.queue().size())))
                 .append(c(ChatFormatting.WHITE, current == null ? "无" : title(current)))
                 .append(c(ChatFormatting.GRAY, " | 队列：" + session.queue().size() + " 首")));
         return 1;
@@ -264,7 +265,7 @@ public final class MusicCommand {
             session.player().startTrack(next, false);
         }
 
-        reply(ctx, c(ChatFormatting.GREEN, "已切歌"));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr("control.skipped")));
         return 1;
     }
 
@@ -276,7 +277,7 @@ public final class MusicCommand {
         }
 
         MusicManager.get().session(player).player().setPaused(paused);
-        reply(ctx, c(ChatFormatting.GREEN, paused ? "已暂停" : "已继续"));
+        reply(ctx, c(ChatFormatting.GREEN, paused ? Lang.tr("control.paused") : Lang.tr("control.resumed")));
         return 1;
     }
 
@@ -290,7 +291,7 @@ public final class MusicCommand {
         MusicManager.Session session = MusicManager.get().session(player);
         session.queue().clear();
         session.player().stopTrack();
-        reply(ctx, c(ChatFormatting.GREEN, "已停止并清空队列"));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr("control.stopped")));
         return 1;
     }
 
@@ -303,7 +304,7 @@ public final class MusicCommand {
 
         int value = IntegerArgumentType.getInteger(ctx, "value");
         MusicManager.get().session(player).volume(value);
-        reply(ctx, c(ChatFormatting.GREEN, "音量：" + value));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr("control.volume", "value", String.valueOf(value))));
         return 1;
     }
 
@@ -315,7 +316,7 @@ public final class MusicCommand {
         }
 
         MusicManager.get().session(player).loop(mode);
-        reply(ctx, c(ChatFormatting.GREEN, "循环模式：" + mode.name().toLowerCase()));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr("control.loop", "mode", mode.name().toLowerCase())));
         return 1;
     }
 

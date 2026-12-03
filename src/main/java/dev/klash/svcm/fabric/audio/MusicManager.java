@@ -103,6 +103,10 @@ public final class MusicManager {
                 return true;
             }
 
+            if (queue.size() >= dev.klash.svcm.fabric.config.ModConfig.queueSize()) {
+                return false;
+            }
+
             return queue.offer(track);
         }
 
