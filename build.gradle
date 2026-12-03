@@ -24,6 +24,12 @@ dependencies {
     compileOnly files("libs/svc.jar")
 
     implementation 'dev.arbjerg:lavaplayer:2.2.6'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    include 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.google.code.gson:gson:2.11.0'
+    include 'com.google.code.gson:gson:2.11.0'
+    implementation 'org.jetbrains:annotations:24.0.0'
+    include 'org.jetbrains:annotations:24.0.0'
     include 'dev.arbjerg:lavaplayer:2.2.6'
     implementation 'dev.lavalink.youtube:v2:1.18.1'
     include 'dev.lavalink.youtube:v2:1.18.1'
