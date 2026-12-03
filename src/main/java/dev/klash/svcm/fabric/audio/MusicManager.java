@@ -133,10 +133,16 @@ public final class MusicManager {
 
             long position = track.getPosition();
             long duration = track.getDuration();
-            String label = artist.isBlank() ? title : artist + " - " + title;
+            String displayTitle = title;
+
+            if (displayTitle.isBlank() || displayTitle.equalsIgnoreCase("unknown title")) {
+                displayTitle = fromUri(track.getInfo().uri);
+            }
+
+            String label = artist.isBlank() ? displayTitle : artist + " - " + displayTitle;
 
             if (label.isBlank()) {
-                label = track.getInfo().title;
+                label = fromUri(track.getInfo().uri);
             }
 
             if (bossBar == null) {
@@ -208,6 +214,35 @@ public final class MusicManager {
                 bossBar.removePlayer(owner);
                 bossBar = null;
             }
+        }
+
+        private static String fromUri(String uri) {
+            if (uri == null || uri.isBlank()) {
+                return "未知歌曲";
+            }
+
+            String path = uri;
+            int query = path.indexOf('?');
+
+            if (query >= 0) {
+                path = path.substring(0, query);
+            }
+
+            int slash = path.lastIndexOf('/');
+            String name = slash >= 0 ? path.substring(slash + 1) : path;
+
+            try {
+                name = java.net.URLDecoder.decode(name, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (Exception ignored) {
+            }
+
+            int dot = name.lastIndexOf('.');
+
+            if (dot > 0) {
+                name = name.substring(0, dot);
+            }
+
+            return name.isBlank() ? "未知歌曲" : name;
         }
 
         private static String fmt(long ms) {
