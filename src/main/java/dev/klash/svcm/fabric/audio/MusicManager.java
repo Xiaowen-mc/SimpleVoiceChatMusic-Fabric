@@ -1,5 +1,6 @@
 package dev.klash.svcm.fabric.audio;
 
+import com.sedmelluq.discord.lavaplayer.format.StandardAudioDataFormats;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
 import com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager;
@@ -7,31 +8,47 @@ import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter;
 import com.sedmelluq.discord.lavaplayer.source.http.HttpAudioSourceManager;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
+import com.sedmelluq.discord.lavaplayer.track.playback.MutableAudioFrame;
+import de.maxhenkel.voicechat.api.Group;
+import de.maxhenkel.voicechat.api.VoicechatConnection;
+import de.maxhenkel.voicechat.api.VoicechatServerApi;
+import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
+import de.maxhenkel.voicechat.api.opus.OpusEncoder;
 import dev.klash.svcm.fabric.SimpleVoiceChatMusicFabric;
+import dev.klash.svcm.fabric.voice.SvcmVoicePlugin;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
- * 服务端播放核心（里程碑 1）。
- *
- * <p>每位玩家一个 AudioPlayer 与队列；SVC 音频推送在里程碑 3 接入。</p>
+ * 服务端播放核心：lavaplayer + SVC 组音频推送。
  */
 public final class MusicManager {
 
     public enum LoopMode { OFF, ONE, ALL }
 
     private static final MusicManager INSTANCE = new MusicManager();
+    private static final ScheduledExecutorService PUMP =
+            Executors.newScheduledThreadPool(2, r -> {
+                Thread t = new Thread(r, "svcm-audio");
+                t.setDaemon(true);
+                return t;
+            });
 
     private final AudioPlayerManager playerManager = new DefaultAudioPlayerManager();
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
 
     private MusicManager() {
+        playerManager.getConfiguration().setOutputFormat(StandardAudioDataFormats.DISCORD_PCM_S16_LE);
         playerManager.registerSourceManager(new HttpAudioSourceManager());
-        SimpleVoiceChatMusicFabric.LOGGER.info("Lavaplayer ready (http source)");
+        SimpleVoiceChatMusicFabric.LOGGER.info("Lavaplayer ready");
     }
 
     public static MusicManager get() {
@@ -47,14 +64,17 @@ public final class MusicManager {
     }
 
     public final class Session extends AudioEventAdapter {
-        private final UUID uuid;
+        private final ServerPlayer owner;
         private final AudioPlayer player;
         private final LinkedBlockingQueue<AudioTrack> queue = new LinkedBlockingQueue<>();
+        private final MutableAudioFrame frame = new MutableAudioFrame();
+        private final java.nio.ByteBuffer pcmBuffer = java.nio.ByteBuffer.allocate(1920);
         private volatile LoopMode loop = LoopMode.OFF;
-        private volatile long volume = 100;
+        private StaticAudioChannel channel;
+        private OpusEncoder encoder;
 
         private Session(ServerPlayer player) {
-            this.uuid = player.getUUID();
+            this.owner = player;
             this.player = playerManager.createPlayer();
             this.player.addListener(this);
         }
@@ -71,16 +91,13 @@ public final class MusicManager {
             this.loop = mode;
         }
 
-        public long volume() {
-            return volume;
-        }
-
         public void volume(long value) {
-            this.volume = Math.max(0, Math.min(100, value));
-            player.setVolume((int) volume);
+            player.setVolume((int) Math.max(0, Math.min(100, value)));
         }
 
         public boolean enqueue(AudioTrack track) {
+            ensureChannel();
+
             if (player.startTrack(track, true)) {
                 return true;
             }
@@ -92,23 +109,96 @@ public final class MusicManager {
             return queue;
         }
 
-        @Override
-        public void onTrackEnd(AudioPlayer player, AudioTrack track, AudioTrackEndReason reason) {
-            if (reason == AudioTrackEndReason.FINISHED || reason == AudioTrackEndReason.LOAD_FAILED) {
-                if (loop == LoopMode.ONE) {
-                    player.startTrack(track.makeClone(), false);
+        private void ensureChannel() {
+            if (channel != null) {
+                return;
+            }
+
+            VoicechatServerApi api = SvcmVoicePlugin.api();
+
+            if (api == null || owner.isRemoved()) {
+                return;
+            }
+
+            try {
+                VoicechatConnection connection = api.getConnectionOf(owner.getUUID());
+
+                if (connection == null) {
                     return;
                 }
 
-                if (loop == LoopMode.ALL) {
-                    queue.offer(track.makeClone());
+                channel = api.createStaticAudioChannel(UUID.randomUUID(),
+                        api.fromServerLevel(owner.level()), connection);
+                channel.setBypassGroupIsolation(true);
+                encoder = api.createEncoder();
+
+                Group group = connection.getGroup();
+                MinecraftServer server = owner.level().getServer();
+
+                if (group != null && server != null) {
+                    for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+                        VoicechatConnection otherConnection = api.getConnectionOf(other.getUUID());
+
+                        if (otherConnection != null && otherConnection.getGroup() != null
+                                && group.getId().equals(otherConnection.getGroup().getId())) {
+                            channel.addTarget(otherConnection);
+                        }
+                    }
                 }
 
-                AudioTrack next = queue.poll();
+                SimpleVoiceChatMusicFabric.LOGGER.info("SVC audio channel ready for "
+                        + owner.getStringUUID());
+                PUMP.scheduleAtFixedRate(this::pump, 0, 20, TimeUnit.MILLISECONDS);
+            } catch (Exception e) {
+                SimpleVoiceChatMusicFabric.LOGGER.warn("Could not create SVC audio channel: " + e.getMessage());
+            }
+        }
 
-                if (next != null) {
-                    player.startTrack(next, false);
+        private void pump() {
+            StaticAudioChannel target = channel;
+
+            if (target == null || encoder == null) {
+                return;
+            }
+
+            if (player.getPlayingTrack() == null || player.isPaused()) {
+                return;
+            }
+
+            try {
+                if (player.provide(frame)) {
+                    byte[] data = frame.getData();
+                    short[] pcm = new short[data.length / 2];
+                    pcmBuffer.clear();
+                    pcmBuffer.put(data);
+                    pcmBuffer.flip();
+                    pcmBuffer.asShortBuffer().get(pcm);
+                    target.send(encoder.encode(pcm));
                 }
+            } catch (Exception e) {
+                SimpleVoiceChatMusicFabric.LOGGER.debug("Audio pump error: " + e.getMessage());
+            }
+        }
+
+        @Override
+        public void onTrackEnd(AudioPlayer player, AudioTrack track, AudioTrackEndReason reason) {
+            if (reason != AudioTrackEndReason.FINISHED && reason != AudioTrackEndReason.LOAD_FAILED) {
+                return;
+            }
+
+            if (loop == LoopMode.ONE) {
+                player.startTrack(track.makeClone(), false);
+                return;
+            }
+
+            if (loop == LoopMode.ALL) {
+                queue.offer(track.makeClone());
+            }
+
+            AudioTrack next = queue.poll();
+
+            if (next != null) {
+                player.startTrack(next, false);
             }
         }
     }
