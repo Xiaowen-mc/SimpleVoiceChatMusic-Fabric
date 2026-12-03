@@ -14,6 +14,22 @@ public final class SimpleVoiceChatMusicFabric implements ModInitializer {
     public void onInitialize() {
         LOGGER.info("SimpleVoiceChatMusic (Fabric) initializing");
         dev.klash.svcm.fabric.config.ModConfig.load();
+        dev.klash.svcm.fabric.config.Lang.load();
+
+        String kugouCookie = dev.klash.svcm.fabric.config.ModConfig.cookie("kugou");
+        if (!kugouCookie.isEmpty()) {
+            dev.klash.svcm.fabric.source.KugouApi.setCookie(
+                    dev.klash.svcm.fabric.source.KugouApi.Platform.STANDARD, kugouCookie);
+        }
+        String conceptCookie = dev.klash.svcm.fabric.config.ModConfig.cookie("kugouconcept");
+        if (!conceptCookie.isEmpty()) {
+            dev.klash.svcm.fabric.source.KugouApi.setCookie(
+                    dev.klash.svcm.fabric.source.KugouApi.Platform.CONCEPT, conceptCookie);
+        }
+        String neteaseCookie = dev.klash.svcm.fabric.config.ModConfig.cookie("netease");
+        if (!neteaseCookie.isEmpty()) {
+            dev.klash.svcm.fabric.source.NetEaseApi.setCookie(neteaseCookie);
+        }
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
                 MusicCommand.register(dispatcher));
