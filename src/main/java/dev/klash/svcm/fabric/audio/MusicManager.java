@@ -16,6 +16,7 @@ import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import de.maxhenkel.voicechat.api.opus.OpusEncoder;
 import dev.klash.svcm.fabric.SimpleVoiceChatMusicFabric;
 import dev.klash.svcm.fabric.voice.SvcmVoicePlugin;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -73,6 +74,8 @@ public final class MusicManager {
         private StaticAudioChannel channel;
         private OpusEncoder encoder;
         private long framesSent;
+        private Group channelGroup;
+        private int groupTicks;
 
         private Session(ServerPlayer player) {
             this.owner = player;
@@ -139,6 +142,7 @@ public final class MusicManager {
                 encoder = api.createEncoder();
 
                 Group group = connection.getGroup();
+                this.channelGroup = group;
                 MinecraftServer server = owner.level().getServer();
 
                 if (group != null && server != null) {
@@ -171,6 +175,12 @@ public final class MusicManager {
                 return;
             }
 
+            groupTicks++;
+
+            if (groupTicks % 50 == 0) {
+                checkGroup();
+            }
+
             try {
                 if (player.provide(frame)) {
                     byte[] data = frame.getData();
@@ -199,6 +209,62 @@ public final class MusicManager {
                 }
             } catch (Exception e) {
                 SimpleVoiceChatMusicFabric.LOGGER.debug("Audio pump error: " + e.getMessage());
+            }
+        }
+
+        private void checkGroup() {
+            VoicechatServerApi api = SvcmVoicePlugin.api();
+
+            if (api == null) {
+                return;
+            }
+
+            VoicechatConnection connection = api.getConnectionOf(owner.getUUID());
+            Group now = connection == null ? null : connection.getGroup();
+            Group previous = channelGroup;
+
+            if (previous != null && now == null) {
+                // 退出群组：停止播放并释放通道
+                player.stopTrack();
+                queue.clear();
+                channelGroup = null;
+
+                if (channel != null) {
+                    channel.clearTargets();
+                    channel = null;
+                    encoder = null;
+                }
+
+                owner.sendSystemMessage(Component.literal("已退出语音组，音乐已停止"));
+                return;
+            }
+
+            if (now != null && channel != null
+                    && (previous == null || !previous.getId().equals(now.getId()))) {
+                channelGroup = now;
+                retarget(api, now);
+            }
+        }
+
+        private void retarget(VoicechatServerApi api, Group group) {
+            if (channel == null || owner.level().getServer() == null) {
+                return;
+            }
+
+            channel.clearTargets();
+            VoicechatConnection self = api.getConnectionOf(owner.getUUID());
+
+            if (self != null) {
+                channel.addTarget(self);
+            }
+
+            for (ServerPlayer other : owner.level().getServer().getPlayerList().getPlayers()) {
+                VoicechatConnection otherConnection = api.getConnectionOf(other.getUUID());
+
+                if (otherConnection != null && otherConnection.getGroup() != null
+                        && group.getId().equals(otherConnection.getGroup().getId())) {
+                    channel.addTarget(otherConnection);
+                }
             }
         }
 
