@@ -58,6 +58,9 @@ public final class MusicCommand {
                 .then(Commands.literal("resume").executes(ctx -> pause(ctx, false)))
                 .then(Commands.literal("stop").executes(MusicCommand::stop))
                 .then(Commands.literal("volume")
+                        .executes(MusicCommand::volumeInfo)
+                        .then(Commands.literal("up").executes(ctx -> volumeDelta(ctx, 10)))
+                        .then(Commands.literal("down").executes(ctx -> volumeDelta(ctx, -10)))
                         .then(Commands.argument("value", IntegerArgumentType.integer(0, 100))
                                 .executes(MusicCommand::volume)))
                 .then(Commands.literal("loop")
@@ -73,11 +76,7 @@ public final class MusicCommand {
                 .then(Commands.literal("favourites").executes(MusicCommand::favourites))
                 .then(Commands.literal("catalogue")
                         .then(Commands.literal("list").executes(MusicCommand::favourites)))
-                .then(Commands.literal("menu").executes(ctx -> {
-                    ctx.getSource().sendSuccess(() ->
-                            c(ChatFormatting.YELLOW, "图形菜单需要安装客户端模组"), false);
-                    return 1;
-                })));
+                .then(Commands.literal("menu").executes(MusicCommand::menu)));
     }
 
     private static void reply(CommandContext<CommandSourceStack> ctx, Component component) {
@@ -403,6 +402,23 @@ public final class MusicCommand {
         return 1;
     }
 
+    private static int menu(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            error(ctx, Lang.tr("general.player-only"));
+            return 0;
+        }
+
+        try {
+            dev.klash.svcm.fabric.ui.MusicMenu.open(player);
+        } catch (Exception e) {
+            error(ctx, "打开菜单失败：" + e.getMessage());
+        }
+
+        return 1;
+    }
+
     private static int login(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer caller = ctx.getSource().getPlayer();
 
@@ -553,6 +569,34 @@ public final class MusicCommand {
         session.queue().clear();
         session.player().stopTrack();
         reply(ctx, c(ChatFormatting.GREEN, Lang.tr("control.stopped")));
+        return 1;
+    }
+
+    private static int volumeInfo(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        long current = MusicManager.get().session(player).volumePercent();
+        reply(ctx, c(ChatFormatting.AQUA, "音量：")
+                .append(c(ChatFormatting.WHITE, current + "%"))
+                .append(c(ChatFormatting.GRAY, "（/music volume <0-100> 或 up / down）")));
+        return 1;
+    }
+
+    private static int volumeDelta(CommandContext<CommandSourceStack> ctx, int delta) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        MusicManager.Session session = MusicManager.get().session(player);
+        long value = Math.max(0, Math.min(100, session.volumePercent() + delta));
+        session.volume(value);
+        reply(ctx, c(ChatFormatting.GREEN, "音量：" + value + "%"));
         return 1;
     }
 

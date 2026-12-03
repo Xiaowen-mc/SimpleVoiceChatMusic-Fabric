@@ -25,6 +25,7 @@
 - **Boss 栏**：显示歌名、作者、进度条
 - **歌词**：优先按酷狗曲目 ID 获取 LRC，其次按「歌名 + 作者」匹配网易云歌词，显示在 ActionBar
 - **收藏**：`/music collect` 收藏当前歌曲，`/music favourites` 查看并点击播放
+- **Dialog 菜单**：`/music menu` 打开服务端下发的图形菜单（暂停 / 继续 / 跳过 / 停止 / 音量 / 收藏 / 队列 / 网页收听 / 刷新）
 - **管理员登录**：`/music login` 设置酷狗 / 网易云 Cookie（仅本次运行有效），解锁会员曲库
 - **自动建组**：玩家进服自动加入 `music.default-group` 语音组
 - **网页收听**：内置 HTTP 状态页和音频流代理，浏览器里也能听（见下文）
@@ -47,13 +48,13 @@
 | `/music skip` | 跳过当前歌曲 |
 | `/music pause` / `/music resume` | 暂停 / 继续 |
 | `/music stop` | 停止播放并清空队列 |
-| `/music volume <0-100>` | 设置音量 |
+| `/music volume [0-100 \| up \| down]` | 查看 / 设置音量，`up` / `down` 每次加减 10 |
 | `/music loop <off \| one \| all>` | 设置循环模式 |
 | `/music collect` | 收藏当前歌曲 |
 | `/music favourites`（别名 `/music catalogue list`） | 查看收藏 |
 | `/music listen` | 获取网页收听地址 |
 | `/music login <kugou \| kugouconcept \| netease> <cookie>` | 管理员：设置音源登录凭证 |
-| `/music menu` | 图形菜单（尚未实现，会提示需要客户端模组） |
+| `/music menu` | 打开 Dialog 图形菜单 |
 
 `play` 支持的写法：
 
@@ -140,7 +141,7 @@ gradle build
 
 ## 已知限制
 
-- `/music menu` 图形菜单还没做，目前是纯命令 + 网页界面；
+- Dialog 菜单需要客户端为 26.3（原版即可，不需要额外模组），低版本客户端只能使用命令；
 - YouTube / SoundCloud 的依赖已在 `build.gradle` 里，但还没有注册成 lavaplayer 音源；
 - `/music login` 设置的 Cookie 只在本次运行内有效，重启后需要重新设置或写进配置文件；
 - 歌词是按曲目信息匹配的，纯音乐或冷门歌曲可能没有歌词。
