@@ -1,0 +1,20 @@
+﻿{
+  "schemaVersion": 1,
+  "id": "simplevoicechatmusic",
+  "version": "${version}",
+  "name": "SimpleVoiceChatMusic (Fabric)",
+  "description": "In-game music player for Simple Voice Chat groups. Paper plugin port with built-in UI.",
+  "authors": ["Xiaowen-mc"],
+  "license": "GPL-3.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.klash.svcm.fabric.SimpleVoiceChatMusicFabric"],
+    "client": ["dev.klash.svcm.fabric.client.SvcmClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "fabric-api": "*",
+    "minecraft": "~26.3",
+    "voicechat": ">=2.6.27"
+  }
+}
