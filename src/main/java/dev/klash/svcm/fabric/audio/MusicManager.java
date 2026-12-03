@@ -16,8 +16,11 @@ import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import de.maxhenkel.voicechat.api.opus.OpusEncoder;
 import dev.klash.svcm.fabric.SimpleVoiceChatMusicFabric;
 import dev.klash.svcm.fabric.voice.SvcmVoicePlugin;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.world.BossEvent;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Map;
@@ -50,6 +53,7 @@ public final class MusicManager {
         playerManager.getConfiguration().setOutputFormat(StandardAudioDataFormats.DISCORD_PCM_S16_LE);
         playerManager.registerSourceManager(new HttpAudioSourceManager());
         SimpleVoiceChatMusicFabric.LOGGER.info("Lavaplayer ready");
+        PUMP.scheduleAtFixedRate(this::tickDisplays, 500, 500, TimeUnit.MILLISECONDS);
     }
 
     public static MusicManager get() {
@@ -64,18 +68,32 @@ public final class MusicManager {
         return sessions.computeIfAbsent(player.getUUID(), id -> new Session(player));
     }
 
+    private void tickDisplays() {
+        for (Session session : sessions.values()) {
+            try {
+                session.tickDisplay();
+            } catch (Exception e) {
+                SimpleVoiceChatMusicFabric.LOGGER.debug("display tick: " + e.getMessage());
+            }
+        }
+    }
+
     public final class Session extends AudioEventAdapter {
         private final ServerPlayer owner;
         private final AudioPlayer player;
         private final LinkedBlockingQueue<AudioTrack> queue = new LinkedBlockingQueue<>();
-        private final MutableAudioFrame frame = new MutableAudioFrame(java.nio.ByteBuffer.allocate(7680));
+        private final MutableAudioFrame frame = new MutableAudioFrame();
         private final java.nio.ByteBuffer pcmBuffer = java.nio.ByteBuffer.allocate(1920);
         private volatile LoopMode loop = LoopMode.OFF;
         private StaticAudioChannel channel;
         private OpusEncoder encoder;
-        private long framesSent;
-        private Group channelGroup;
-        private int groupTicks;
+        private volatile String sourceId = "";
+        private volatile String title = "";
+        private volatile String artist = "";
+        private ServerBossEvent bossBar;
+        private java.util.List<dev.klash.svcm.fabric.source.NetEaseApi.LyricLine> lyrics = java.util.List.of();
+        private String lyricQuery = "";
+        private long lyricRequestedAt = 0L;
 
         private Session(ServerPlayer player) {
             this.owner = player;
@@ -95,6 +113,107 @@ public final class MusicManager {
             this.loop = mode;
         }
 
+        public void setInfo(String id, String trackTitle, String trackArtist) {
+            this.sourceId = id == null ? "" : id;
+            this.title = trackTitle == null ? "" : trackTitle;
+            this.artist = trackArtist == null ? "" : trackArtist;
+            this.lyrics = java.util.List.of();
+            this.lyricQuery = "";
+            this.lyricRequestedAt = 0L;
+        }
+
+        private void tickDisplay() {
+            AudioTrack track = player.getPlayingTrack();
+
+            if (track == null || owner.isRemoved()) {
+                hideBossBar();
+                return;
+            }
+
+            long position = track.getPosition();
+            long duration = track.getDuration();
+            String label = artist.isBlank() ? title : artist + " - " + title;
+
+            if (label.isBlank()) {
+                label = track.getInfo().title;
+            }
+
+            if (bossBar == null) {
+                bossBar = new ServerBossEvent(java.util.UUID.randomUUID(), Component.literal(label),
+                        BossEvent.BossBarColor.BLUE, BossEvent.BossBarOverlay.PROGRESS);
+                bossBar.addPlayer(owner);
+            }
+
+            bossBar.setName(Component.literal(label + "  " + fmt(position) + "/" + fmt(duration)));
+            bossBar.setProgress(duration > 0 ? Math.min(1f, (float) position / duration) : 0f);
+
+            fetchAndShowLyrics(track, position);
+        }
+
+        private void fetchAndShowLyrics(AudioTrack track, long position) {
+            String query = title + " " + artist;
+
+            if (lyrics.isEmpty() && !query.isBlank()
+                    && !query.equals(lyricQuery)
+                    && System.currentTimeMillis() - lyricRequestedAt > 3000) {
+                lyricQuery = query;
+                lyricRequestedAt = System.currentTimeMillis();
+                final String q = query;
+                final long dur = track.getDuration();
+                final String id = sourceId;
+
+                Thread worker = new Thread(() -> {
+                    try {
+                        java.util.List<dev.klash.svcm.fabric.source.NetEaseApi.LyricLine> lines;
+
+                        if (id.startsWith("kugou://") || id.startsWith("kugouconcept://")) {
+                            lines = dev.klash.svcm.fabric.source.KugouApi.lyricsFor(id, dur, title, artist);
+                        } else {
+                            lines = dev.klash.svcm.fabric.source.NetEaseApi.lyricsForTitle(q, dur);
+                        }
+
+                        if (lines != null) {
+                            this.lyrics = lines;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }, "svcm-lyrics");
+                worker.setDaemon(true);
+                worker.start();
+                return;
+            }
+
+            if (lyrics.isEmpty()) {
+                return;
+            }
+
+            String text = "";
+
+            for (var line : lyrics) {
+                if (line.timeMs() <= position) {
+                    text = line.text();
+                } else {
+                    break;
+                }
+            }
+
+            if (!text.isBlank()) {
+                owner.sendSystemMessage(Component.literal(text), true);
+            }
+        }
+
+        private void hideBossBar() {
+            if (bossBar != null) {
+                bossBar.removePlayer(owner);
+                bossBar = null;
+            }
+        }
+
+        private static String fmt(long ms) {
+            long seconds = Math.max(0, ms / 1000);
+            return String.format("%d:%02d", seconds / 60, seconds % 60);
+        }
+
         public void volume(long value) {
             player.setVolume((int) Math.max(0, Math.min(100, value)));
         }
@@ -104,10 +223,6 @@ public final class MusicManager {
 
             if (player.startTrack(track, true)) {
                 return true;
-            }
-
-            if (queue.size() >= dev.klash.svcm.fabric.config.ModConfig.queueSize()) {
-                return false;
             }
 
             return queue.offer(track);
@@ -142,7 +257,6 @@ public final class MusicManager {
                 encoder = api.createEncoder();
 
                 Group group = connection.getGroup();
-                this.channelGroup = group;
                 MinecraftServer server = owner.level().getServer();
 
                 if (group != null && server != null) {
@@ -175,18 +289,14 @@ public final class MusicManager {
                 return;
             }
 
-            groupTicks++;
-
-            if (groupTicks % 50 == 0) {
-                checkGroup();
-            }
-
             try {
                 if (player.provide(frame)) {
                     byte[] data = frame.getData();
                     short[] stereo = new short[data.length / 2];
-                    java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                            .asShortBuffer().get(stereo);
+                    pcmBuffer.clear();
+                    pcmBuffer.put(data);
+                    pcmBuffer.flip();
+                    pcmBuffer.asShortBuffer().get(stereo);
                     short[] mono;
 
                     if (stereo.length >= 1920) {
@@ -199,72 +309,10 @@ public final class MusicManager {
                         mono = stereo;
                     }
 
-                    byte[] opus = encoder.encode(mono);
-                    target.send(opus);
-                    framesSent++;
-
-                    if (framesSent % 2000 == 0) {
-                        SimpleVoiceChatMusicFabric.LOGGER.debug("SVC audio frames sent: " + framesSent);
-                    }
+                    target.send(encoder.encode(mono));
                 }
             } catch (Exception e) {
                 SimpleVoiceChatMusicFabric.LOGGER.debug("Audio pump error: " + e.getMessage());
-            }
-        }
-
-        private void checkGroup() {
-            VoicechatServerApi api = SvcmVoicePlugin.api();
-
-            if (api == null) {
-                return;
-            }
-
-            VoicechatConnection connection = api.getConnectionOf(owner.getUUID());
-            Group now = connection == null ? null : connection.getGroup();
-            Group previous = channelGroup;
-
-            if (previous != null && now == null) {
-                // 退出群组：停止播放并释放通道
-                player.stopTrack();
-                queue.clear();
-                channelGroup = null;
-
-                if (channel != null) {
-                    channel.clearTargets();
-                    channel = null;
-                    encoder = null;
-                }
-
-                owner.sendSystemMessage(Component.literal("已退出语音组，音乐已停止"));
-                return;
-            }
-
-            if (now != null && channel != null
-                    && (previous == null || !previous.getId().equals(now.getId()))) {
-                channelGroup = now;
-                retarget(api, now);
-            }
-        }
-
-        private void retarget(VoicechatServerApi api, Group group) {
-            if (channel == null || owner.level().getServer() == null) {
-                return;
-            }
-
-            channel.clearTargets();
-            VoicechatConnection self = api.getConnectionOf(owner.getUUID());
-
-            if (self != null) {
-                channel.addTarget(self);
-            }
-
-            for (ServerPlayer other : owner.level().getServer().getPlayerList().getPlayers()) {
-                VoicechatConnection otherConnection = api.getConnectionOf(other.getUUID());
-
-                if (otherConnection != null && otherConnection.getGroup() != null
-                        && group.getId().equals(otherConnection.getGroup().getId())) {
-                    channel.addTarget(otherConnection);
-                }
             }
         }
 
