@@ -15,6 +15,7 @@ import de.maxhenkel.voicechat.api.VoicechatServerApi;
 import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import de.maxhenkel.voicechat.api.opus.OpusEncoder;
 import dev.klash.svcm.fabric.SimpleVoiceChatMusicFabric;
+import dev.klash.svcm.fabric.config.ModConfig;
 import dev.klash.svcm.fabric.voice.SvcmVoicePlugin;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -23,6 +24,7 @@ import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.world.BossEvent;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -111,6 +113,7 @@ public final class MusicManager {
         private Session(ServerPlayer player) {
             this.owner = player;
             this.player = playerManager.createPlayer();
+            this.player.setVolume(ModConfig.defaultVolume());
             this.player.addListener(this);
         }
 
@@ -124,7 +127,68 @@ public final class MusicManager {
 
         public String currentTitle() {
             AudioTrack track = player.getPlayingTrack();
-            return track == null ? "" : track.getInfo().title;
+
+            if (track == null) {
+                return "";
+            }
+
+            if (isRealTitle(title)) {
+                return title;
+            }
+
+            TrackMetadata.Meta meta = TrackMetadata.get(track.getIdentifier());
+
+            if (meta != null && isRealTitle(meta.title())) {
+                return meta.title();
+            }
+
+            String infoTitle = track.getInfo().title;
+
+            return isRealTitle(infoTitle) ? infoTitle : fromUri(track.getInfo().uri);
+        }
+
+        public String currentArtist() {
+            AudioTrack track = player.getPlayingTrack();
+
+            if (track == null) {
+                return "";
+            }
+
+            if (!artist.isBlank()) {
+                return artist;
+            }
+
+            TrackMetadata.Meta meta = TrackMetadata.get(track.getIdentifier());
+
+            if (meta != null && !meta.author().isBlank()) {
+                return meta.author();
+            }
+
+            String infoAuthor = track.getInfo().author;
+
+            return infoAuthor == null || infoAuthor.equalsIgnoreCase("unknown artist") ? "" : infoAuthor;
+        }
+
+        public boolean paused() {
+            return player.isPaused();
+        }
+
+        public long volumePercent() {
+            return player.getVolume();
+        }
+
+        public List<String> upcoming(int limit) {
+            List<String> result = new java.util.ArrayList<>();
+
+            for (AudioTrack track : queue) {
+                if (result.size() >= limit) {
+                    break;
+                }
+
+                result.add(label(track));
+            }
+
+            return result;
         }
 
         public String currentUrl() {
@@ -154,13 +218,67 @@ public final class MusicManager {
             this.loop = mode;
         }
 
+        /**
+         * 记录一首歌的显示信息。若这首歌正在播放，则同步刷新当前会话信息。
+         */
         public void setInfo(String id, String trackTitle, String trackArtist) {
+            if (id == null || id.isBlank()) {
+                return;
+            }
+
+            TrackMetadata.put(id, trackTitle, trackArtist);
+            AudioTrack playing = player.getPlayingTrack();
+
+            if (playing != null && id.equals(playing.getIdentifier())) {
+                applyMeta(id, trackTitle, trackArtist);
+            }
+        }
+
+        private void applyMeta(String id, String trackTitle, String trackArtist) {
             this.sourceId = id == null ? "" : id;
             this.title = trackTitle == null ? "" : trackTitle;
             this.artist = trackArtist == null ? "" : trackArtist;
             this.lyrics = java.util.List.of();
             this.lyricQuery = "";
             this.lyricRequestedAt = 0L;
+        }
+
+        @Override
+        public void onTrackStart(AudioPlayer audioPlayer, AudioTrack track) {
+            String id = track.getIdentifier();
+            TrackMetadata.Meta meta = TrackMetadata.get(id);
+
+            if (meta != null) {
+                applyMeta(id, meta.title(), meta.author());
+                return;
+            }
+
+            String infoTitle = track.getInfo().title;
+            String infoAuthor = track.getInfo().author;
+            applyMeta(id, isRealTitle(infoTitle) ? infoTitle : "",
+                    infoAuthor == null || infoAuthor.equalsIgnoreCase("unknown artist") ? "" : infoAuthor);
+        }
+
+        public static String label(AudioTrack track) {
+            String id = track.getIdentifier();
+            TrackMetadata.Meta meta = TrackMetadata.get(id);
+            String trackTitle = meta != null && isRealTitle(meta.title()) ? meta.title() : track.getInfo().title;
+            String trackArtist = meta != null && !meta.author().isBlank() ? meta.author() : track.getInfo().author;
+
+            if (!isRealTitle(trackTitle)) {
+                trackTitle = fromUri(track.getInfo().uri);
+            }
+
+            if (trackArtist == null || trackArtist.isBlank()
+                    || trackArtist.equalsIgnoreCase("unknown artist")) {
+                return trackTitle;
+            }
+
+            return trackArtist + " - " + trackTitle;
+        }
+
+        private static boolean isRealTitle(String value) {
+            return value != null && !value.isBlank() && !value.equalsIgnoreCase("unknown title");
         }
 
         private void tickDisplay() {
@@ -173,13 +291,14 @@ public final class MusicManager {
 
             long position = track.getPosition();
             long duration = track.getDuration();
-            String displayTitle = title;
+            String displayTitle = currentTitle();
+            String displayArtist = currentArtist();
 
-            if (displayTitle.isBlank() || displayTitle.equalsIgnoreCase("unknown title")) {
+            if (displayTitle.isBlank()) {
                 displayTitle = fromUri(track.getInfo().uri);
             }
 
-            String label = artist.isBlank() ? displayTitle : artist + " - " + displayTitle;
+            String label = displayArtist.isBlank() ? displayTitle : displayArtist + " - " + displayTitle;
 
             if (label.isBlank()) {
                 label = fromUri(track.getInfo().uri);
@@ -194,11 +313,13 @@ public final class MusicManager {
             bossBar.setName(Component.literal(label + "  " + fmt(position) + "/" + fmt(duration)));
             bossBar.setProgress(duration > 0 ? Math.min(1f, (float) position / duration) : 0f);
 
-            fetchAndShowLyrics(track, position);
+            if (ModConfig.lyricsEnabled()) {
+                fetchAndShowLyrics(track, position);
+            }
         }
 
         private void fetchAndShowLyrics(AudioTrack track, long position) {
-            String query = title + " " + artist;
+            String query = currentTitle() + " " + currentArtist();
 
             if (lyrics.isEmpty() && !query.isBlank()
                     && !query.equals(lyricQuery)
@@ -212,9 +333,11 @@ public final class MusicManager {
                 Thread worker = new Thread(() -> {
                     try {
                         java.util.List<dev.klash.svcm.fabric.source.NetEaseApi.LyricLine> lines;
+                        String kugouId = dev.klash.svcm.fabric.source.KugouApi.identifierOf(id);
 
-                        if (id.startsWith("kugou://") || id.startsWith("kugouconcept://")) {
-                            lines = dev.klash.svcm.fabric.source.KugouApi.lyricsFor(id, dur, title, artist);
+                        if (kugouId != null) {
+                            lines = dev.klash.svcm.fabric.source.KugouApi.lyricsFor(kugouId, dur,
+                                    currentTitle(), currentArtist());
                         } else {
                             lines = dev.klash.svcm.fabric.source.NetEaseApi.lyricsForTitle(q, dur);
                         }
@@ -299,6 +422,10 @@ public final class MusicManager {
 
             if (player.startTrack(track, true)) {
                 return true;
+            }
+
+            if (queue.size() >= ModConfig.queueSize()) {
+                return false;
             }
 
             return queue.offer(track);
