@@ -36,6 +36,11 @@ public final class ModConfig {
 
             lyrics:
               enabled: true
+
+            web:
+              enabled: false
+              port: 14514
+              token: ""
             """;
 
     private static Map<String, Object> root = new LinkedHashMap<>();
@@ -142,6 +147,21 @@ public final class ModConfig {
     public static boolean autoJoinGroup() {
         Object value = get("music.auto-join-group");
         return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static boolean webEnabled() {
+        Object value = get("web.enabled");
+        return value instanceof Boolean bool && bool;
+    }
+
+    public static int webPort() {
+        Object value = get("web.port");
+        return value instanceof Number number ? number.intValue() : 14514;
+    }
+
+    public static String webToken() {
+        Object value = get("web.token");
+        return value == null ? "" : String.valueOf(value).trim();
     }
 
     public static String cookie(String source) {
