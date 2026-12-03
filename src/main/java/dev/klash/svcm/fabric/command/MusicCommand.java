@@ -154,6 +154,7 @@ public final class MusicCommand {
             @Override
             public void trackLoaded(AudioTrack track) {
                 session.enqueue(track);
+                session.setInfo(url, track.getInfo().title, track.getInfo().author);
                 reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(track))));
             }
 
@@ -167,6 +168,7 @@ public final class MusicCommand {
                 }
 
                 session.enqueue(tracks.get(0));
+                session.setInfo(url, tracks.get(0).getInfo().title, tracks.get(0).getInfo().author);
                 reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(tracks.get(0)))));
             }
 
