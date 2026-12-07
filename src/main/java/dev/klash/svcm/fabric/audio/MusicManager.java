@@ -168,6 +168,14 @@ public final class MusicManager {
 
     public Session session(ServerPlayer player) {
         String key = groupKey(player);
+
+        // 语音组内共用同一个播放器：任何成员的命令都作用在正在播放的那个会话上
+        for (Session session : sessions.values()) {
+            if (session.currentGroupKey().equals(key) && session.active()) {
+                return session;
+            }
+        }
+
         return sessions.computeIfAbsent(player.getUUID(), id -> new Session(player, key));
     }
 
@@ -178,8 +186,10 @@ public final class MusicManager {
      * 同一语音组只保留一个正在播放的会话（对齐插件版的组播放器）。
      */
     private void stopGroupSiblings(Session self) {
+        String key = self.currentGroupKey();
+
         for (Session other : sessions.values()) {
-            if (other != self && other.groupKey().equals(self.groupKey())) {
+            if (other != self && other.currentGroupKey().equals(key)) {
                 other.stopFromGroup();
             }
         }
@@ -687,6 +697,14 @@ public final class MusicManager {
 
         String groupKey() {
             return groupKey;
+        }
+
+        String currentGroupKey() {
+            return MusicManager.groupKey(owner);
+        }
+
+        boolean active() {
+            return player.getPlayingTrack() != null || !queue.isEmpty();
         }
 
         void stopFromGroup() {
