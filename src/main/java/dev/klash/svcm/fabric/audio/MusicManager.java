@@ -167,7 +167,36 @@ public final class MusicManager {
     }
 
     public Session session(ServerPlayer player) {
-        return sessions.computeIfAbsent(player.getUUID(), id -> new Session(player));
+        String key = groupKey(player);
+        return sessions.computeIfAbsent(player.getUUID(), id -> new Session(player, key));
+    }
+
+    /**
+     * 音量 / 低音 / 循环的共享键：在语音组里按组共享，否则按玩家。
+     */
+    /**
+     * 同一语音组只保留一个正在播放的会话（对齐插件版的组播放器）。
+     */
+    private void stopGroupSiblings(Session self) {
+        for (Session other : sessions.values()) {
+            if (other != self && other.groupKey().equals(self.groupKey())) {
+                other.stopFromGroup();
+            }
+        }
+    }
+
+    public static String groupKey(ServerPlayer player) {
+        VoicechatServerApi api = SvcmVoicePlugin.api();
+
+        if (api != null) {
+            VoicechatConnection connection = api.getConnectionOf(player.getUUID());
+
+            if (connection != null && connection.getGroup() != null) {
+                return "group:" + connection.getGroup().getId();
+            }
+        }
+
+        return "player:" + player.getUUID();
     }
 
     private void tickDisplays() {
@@ -195,8 +224,9 @@ public final class MusicManager {
         private final MutableAudioFrame frame = new MutableAudioFrame(java.nio.ByteBuffer.allocate(7680));
         private final java.nio.ByteBuffer pcmBuffer = java.nio.ByteBuffer.allocate(1920);
         private final EqualizerFactory equalizer = new EqualizerFactory();
-        private volatile float bassboost;
-        private volatile LoopMode loop = LoopMode.OFF;
+        private GroupSettings settings;
+        private String groupKey;
+        private float appliedBass = -1f;
         private StaticAudioChannel channel;
         private OpusEncoder encoder;
         private volatile String sourceId = "";
@@ -207,13 +237,15 @@ public final class MusicManager {
         private String lyricQuery = "";
         private long lyricRequestedAt = 0L;
 
-        private Session(ServerPlayer player) {
+        private Session(ServerPlayer player, String groupKey) {
             this.owner = player;
+            this.groupKey = groupKey;
+            this.settings = GroupSettings.of(groupKey);
             this.player = playerManager.createPlayer();
-            this.player.setVolume(ModConfig.defaultVolume());
+            this.player.setVolume(settings.volume);
             this.player.setFilterFactory(equalizer);
             this.player.addListener(this);
-            setBassBoost(ModConfig.defaultBassboost());
+            applyBass();
         }
 
         MinecraftServer server() {
@@ -277,7 +309,7 @@ public final class MusicManager {
         }
 
         public long volumePercent() {
-            return player.getVolume();
+            return settings.volume;
         }
 
         public List<String> upcoming(int limit) {
@@ -314,11 +346,11 @@ public final class MusicManager {
         }
 
         public LoopMode loop() {
-            return loop;
+            return settings.loop;
         }
 
         public void loop(LoopMode mode) {
-            this.loop = mode;
+            settings.loop = mode == null ? LoopMode.OFF : mode;
         }
 
         /**
@@ -385,6 +417,7 @@ public final class MusicManager {
         }
 
         private void tickDisplay() {
+            syncGroupSettings();
             AudioTrack track = player.getPlayingTrack();
 
             if (track == null || owner.isRemoved()) {
@@ -582,20 +615,45 @@ public final class MusicManager {
         }
 
         public void volume(long value) {
-            player.setVolume((int) Math.max(0, Math.min(100, value)));
+            int clamped = (int) Math.max(0, Math.min(100, value));
+            settings.volume = clamped;
+            player.setVolume(clamped);
         }
 
         public float bassboost() {
-            return bassboost;
+            return settings.bassboost;
         }
 
         public void setBassBoost(float percentage) {
-            float clamped = Math.max(0f, Math.min(200f, percentage));
-            this.bassboost = clamped;
+            settings.bassboost = Math.max(0f, Math.min(200f, percentage));
+            applyBass();
+        }
+
+        private void applyBass() {
+            float clamped = settings.bassboost;
+            appliedBass = clamped;
             float multiplier = clamped / 100.0f;
 
             for (int i = 0; i < BASS_BOOST.length; i++) {
                 equalizer.setGain(i, BASS_BOOST[i] * multiplier);
+            }
+        }
+
+        private void syncGroupSettings() {
+            String liveKey = MusicManager.groupKey(owner);
+
+            if (!liveKey.equals(groupKey)) {
+                groupKey = liveKey;
+                settings = GroupSettings.of(liveKey);
+                appliedBass = -1f;
+            }
+
+            if (player.getVolume() != settings.volume) {
+                player.setVolume(settings.volume);
+            }
+
+            if (Math.abs(appliedBass - settings.bassboost) > 0.01f) {
+                applyBass();
             }
         }
 
@@ -612,9 +670,11 @@ public final class MusicManager {
         }
 
         public boolean enqueue(AudioTrack track) {
+            syncGroupSettings();
             ensureChannel();
 
             if (player.startTrack(track, true)) {
+                MusicManager.this.stopGroupSiblings(this);
                 return true;
             }
 
@@ -623,6 +683,15 @@ public final class MusicManager {
             }
 
             return queue.offer(track);
+        }
+
+        String groupKey() {
+            return groupKey;
+        }
+
+        void stopFromGroup() {
+            queue.clear();
+            player.stopTrack();
         }
 
         public LinkedBlockingQueue<AudioTrack> queue() {
@@ -719,12 +788,12 @@ public final class MusicManager {
                 return;
             }
 
-            if (loop == LoopMode.ONE) {
+            if (settings.loop == LoopMode.ONE) {
                 player.startTrack(track.makeClone(), false);
                 return;
             }
 
-            if (loop == LoopMode.ALL) {
+            if (settings.loop == LoopMode.ALL) {
                 queue.offer(track.makeClone());
             }
 
