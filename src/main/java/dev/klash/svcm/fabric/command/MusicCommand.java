@@ -192,8 +192,12 @@ public final class MusicCommand {
             return 0;
         }
 
+        if (!checkCooldown(ctx, player)) {
+            return 0;
+        }
+
         MusicManager.Session session = MusicManager.get().session(player);
-        reply(ctx, c(ChatFormatting.GRAY, Lang.tr("play.resolving", "query", query)));
+        reply(ctx, c(ChatFormatting.GRAY, Lang.tr(player, "play.resolving", "query", query)));
 
         Thread worker = new Thread(() -> {
             try {
@@ -237,6 +241,13 @@ public final class MusicCommand {
                     // 交给 lavaplayer 的 YouTube / SoundCloud 音源处理
                     resolved = new Resolved(query, "", "");
                 } else if (query.startsWith("http://") || query.startsWith("https://")) {
+                    var check = dev.klash.svcm.fabric.util.LinkPreflight.check(query);
+
+                    if (!check.ok()) {
+                        error(ctx, "直链不可用：" + check.reason());
+                        return;
+                    }
+
                     resolved = new Resolved(query, "", "");
                 } else {
                     resolved = resolveByQuery(query,
@@ -461,6 +472,11 @@ public final class MusicCommand {
     private static int search(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer player = ctx.getSource().getPlayer();
         String query = StringArgumentType.getString(ctx, "query");
+
+        if (player != null && !checkCooldown(ctx, player)) {
+            return 0;
+        }
+
         reply(ctx, c(ChatFormatting.GRAY, Lang.tr("search.searching", "query", query)));
 
         int limit = dev.klash.svcm.fabric.config.ModConfig.maxSearchResults();
@@ -1395,6 +1411,31 @@ public final class MusicCommand {
         reply(ctx, c(ChatFormatting.GREEN, Lang.tr(player, "control.loop",
                 "mode", mode.name().toLowerCase())));
         return 1;
+    }
+
+    private static final java.util.Map<java.util.UUID, Long> COOLDOWNS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * /music play、/music search 的命令冷却。
+     */
+    private static boolean checkCooldown(CommandContext<CommandSourceStack> ctx, ServerPlayer player) {
+        long cooldown = dev.klash.svcm.fabric.config.ModConfig.commandCooldownMs();
+
+        if (cooldown <= 0) {
+            return true;
+        }
+
+        long now = System.currentTimeMillis();
+        Long last = COOLDOWNS.get(player.getUUID());
+
+        if (last != null && now - last < cooldown) {
+            error(ctx, "操作太快，请稍后再试");
+            return false;
+        }
+
+        COOLDOWNS.put(player.getUUID(), now);
+        return true;
     }
 
     private static String title(AudioTrack track) {

@@ -28,6 +28,11 @@ public final class ModConfig {
               all-sources:
                 youtube: true
                 soundcloud: true
+              command-cooldown-ms: 1000
+              http:
+                preflight: true
+                preflight-timeout-ms: 4000
+                failure-cache-seconds: 60
 
             language:
               default: zh_cn
@@ -158,8 +163,27 @@ public final class ModConfig {
         return false;
     }
 
-    public static String defaultLanguage() {
-        Object value = get("language.default");
+    public static int commandCooldownMs() {
+        Object value = get("music.command-cooldown-ms");
+        return value instanceof Number number ? Math.max(0, Math.min(60000, number.intValue())) : 1000;
+    }
+
+    public static boolean preflightEnabled() {
+        Object value = get("music.http.preflight");
+        return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static int preflightTimeoutMs() {
+        Object value = get("music.http.preflight-timeout-ms");
+        return value instanceof Number number ? Math.max(500, Math.min(30000, number.intValue())) : 4000;
+    }
+
+    public static int failureCacheSeconds() {
+        Object value = get("music.http.failure-cache-seconds");
+        return value instanceof Number number ? Math.max(0, Math.min(3600, number.intValue())) : 60;
+    }
+
+    public static String defaultLanguage() {        Object value = get("language.default");
         String code = value == null ? "zh_cn" : String.valueOf(value).trim().toLowerCase();
 
         return code.equals("en_us") ? "en_us" : "zh_cn";

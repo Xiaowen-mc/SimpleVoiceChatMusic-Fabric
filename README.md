@@ -31,6 +31,7 @@
 - **账号登录**：管理员 `/music login` 扫码（网易云 / B 站 / 酷狗），凭证持久化并在重启后自动加载；也可用浏览器 Cookie 登录
 - **自动建组**：玩家进服自动加入 `music.default-group` 语音组
 - **网页收听**：内置 HTTP 状态页和音频流代理，浏览器里也能听（见下文）
+- **直链预检**：播放 `http(s)` 直链前只读 1 KiB，提前发现 403/404、网页、0 字节 CDN，坏链接缓存 60 秒
 - **配置与提示文本**：YAML 配置 + 可编辑的中文 / 英文 lang 文件
 
 ## 安装
@@ -101,6 +102,11 @@ music:
   all-sources:
     youtube: true           # all 音源模式是否查 YouTube
     soundcloud: true        # all 音源模式是否查 SoundCloud
+  command-cooldown-ms: 1000 # /music play、/music search 的每人冷却
+  http:
+    preflight: true         # 直链先读 1 KiB 预检（403/404/网页/0 字节）
+    preflight-timeout-ms: 4000
+    failure-cache-seconds: 60  # 坏链接缓存时间，0 = 不缓存
 
 language:
   default: zh_cn            # 控制台 / 未匹配客户端语言时使用
