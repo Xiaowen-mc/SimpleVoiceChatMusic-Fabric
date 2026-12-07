@@ -890,7 +890,7 @@ public final class MusicCommand {
         }
 
         if (!isAdmin(ctx, player)) {
-            error(ctx, "你没有权限管理登录");
+            error(ctx, Lang.tr(player, "login.no-permission"));
             return null;
         }
 
@@ -904,24 +904,25 @@ public final class MusicCommand {
             return 0;
         }
 
-        reply(ctx, c(ChatFormatting.AQUA, "—— 账号状态 ——"));
+        reply(ctx, c(ChatFormatting.AQUA, Lang.tr(player, "login.status-header")));
 
         for (LoginPlatform platform : LoginPlatform.values()) {
-            reply(ctx, loginLine(platform));
+            reply(ctx, loginLine(player, platform));
         }
 
-        reply(ctx, c(ChatFormatting.GRAY,
-                "/music login <平台> 扫码；<平台> status / logout / cookie <值>"));
+        reply(ctx, c(ChatFormatting.GRAY, Lang.tr(player, "login.status-hint")));
         return 1;
     }
 
-    private static Component loginLine(LoginPlatform platform) {
+    private static Component loginLine(ServerPlayer player, LoginPlatform platform) {
         boolean loggedIn = LoginStore.isLoggedIn(platform);
         String nickname = LoginStore.nickname(platform);
         Component state = loggedIn
-                ? Component.literal(nickname.isBlank() ? "已登录" : "已登录（" + nickname + "）")
+                ? Component.literal(nickname.isBlank()
+                                ? Lang.tr(player, "login.logged-in")
+                                : Lang.tr(player, "login.logged-in-as", "nickname", nickname))
                         .withStyle(ChatFormatting.GREEN)
-                : Component.literal("未登录").withStyle(ChatFormatting.RED);
+                : Component.literal(Lang.tr(player, "login.not-logged-in")).withStyle(ChatFormatting.RED);
         return Component.literal("  " + platform.label() + "：").withStyle(ChatFormatting.GRAY)
                 .append(state);
     }
@@ -936,7 +937,7 @@ public final class MusicCommand {
         LoginPlatform platform = LoginPlatform.parse(StringArgumentType.getString(ctx, "platform"));
 
         if (platform == null) {
-            error(ctx, "未知平台，可用：netease / bilibili / kugou / kugouconcept");
+            error(ctx, Lang.tr(player, "login.unknown-platform"));
             return 1;
         }
 
@@ -954,11 +955,11 @@ public final class MusicCommand {
         LoginPlatform platform = LoginPlatform.parse(StringArgumentType.getString(ctx, "platform"));
 
         if (platform == null) {
-            error(ctx, "未知平台");
+            error(ctx, Lang.tr(player, "login.unknown-platform"));
             return 1;
         }
 
-        reply(ctx, loginLine(platform));
+        reply(ctx, loginLine(player, platform));
         return 1;
     }
 
@@ -972,12 +973,13 @@ public final class MusicCommand {
         LoginPlatform platform = LoginPlatform.parse(StringArgumentType.getString(ctx, "platform"));
 
         if (platform == null) {
-            error(ctx, "未知平台");
+            error(ctx, Lang.tr(player, "login.unknown-platform"));
             return 1;
         }
 
         LoginStore.clear(platform);
-        reply(ctx, c(ChatFormatting.GREEN, "已退出 " + platform.label() + " 登录"));
+        reply(ctx, c(ChatFormatting.GREEN,
+                Lang.tr(player, "login.logout", "platform", platform.label())));
         return 1;
     }
 
@@ -989,7 +991,7 @@ public final class MusicCommand {
         }
 
         LoginStore.clearAll();
-        reply(ctx, c(ChatFormatting.GREEN, "已退出全部账号登录"));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr(player, "login.logout-all")));
         return 1;
     }
 
