@@ -203,7 +203,9 @@ web:
 https://music.example.com/?token=<web.token>
 ```
 
-页面会实时刷新所有正在播放的玩家，点卡片即可收听。音频不是 302 跳转，而是由服务端带上
+页面会实时刷新所有正在播放的玩家，点卡片即可收听。每张卡片带 **16 段实时频谱**
+（服务端从 PCM 帧计算，`/api/spectra`），另有 `/api/rooms`、`/api/now`、`/api/default`、
+`/api/queue` 等 JSON 接口。音频不是 302 跳转，而是由服务端带上
 正确的 `Referer` / `User-Agent` 拉流后转发给浏览器，并转发 `Range` 请求，所以 B 站、酷狗、
 网易云的直链在浏览器里也能播放和拖动进度。
 

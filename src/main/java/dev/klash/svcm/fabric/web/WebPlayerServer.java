@@ -59,6 +59,9 @@ public final class WebPlayerServer {
         try {
             server = HttpServer.create(new InetSocketAddress(ModConfig.webPort()), 0);
             server.createContext("/api/now", exchange -> guard(exchange, WebPlayerServer::nowJson, "application/json"));
+            server.createContext("/api/rooms", exchange -> guard(exchange, WebPlayerServer::nowJson, "application/json"));
+            server.createContext("/api/spectra", exchange -> guard(exchange, WebPlayerServer::spectraJson, "application/json"));
+            server.createContext("/api/default", exchange -> guard(exchange, WebPlayerServer::defaultJson, "application/json"));
             server.createContext("/api/queue", exchange -> guard(exchange, WebPlayerServer::queueJson, "application/json"));
             server.createContext("/audio", WebPlayerServer::audio);
             server.createContext("/qr/", WebPlayerServer::qr);
@@ -258,6 +261,7 @@ public final class WebPlayerServer {
             }
 
             Map<String, Object> room = new LinkedHashMap<>();
+            room.put("id", session.id());
             room.put("player", session.ownerName());
             room.put("title", session.currentTitle());
             room.put("artist", session.currentArtist());
@@ -270,6 +274,38 @@ public final class WebPlayerServer {
         }
 
         return GSON.toJson(rooms);
+    }
+
+    private static String spectraJson() {
+        List<Map<String, Object>> result = new ArrayList<>();
+
+        for (MusicManager.Session session : MusicManager.get().sessions()) {
+            if (session.player().getPlayingTrack() == null) {
+                continue;
+            }
+
+            Map<String, Object> room = new LinkedHashMap<>();
+            room.put("id", session.id());
+            room.put("bands", dev.klash.svcm.fabric.audio.Spectrum.get(session.id()));
+            result.add(room);
+        }
+
+        return GSON.toJson(result);
+    }
+
+    private static String defaultJson() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        String room = "";
+
+        for (MusicManager.Session session : MusicManager.get().sessions()) {
+            if (session.player().getPlayingTrack() != null) {
+                room = session.id();
+                break;
+            }
+        }
+
+        result.put("room", room);
+        return GSON.toJson(result);
     }
 
     private static String queueJson() {
@@ -313,6 +349,8 @@ public final class WebPlayerServer {
                 .artist{color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
                 .bar{height:3px;background:#21262d;border-radius:99px;margin:10px 0 6px;overflow:hidden}
                 .bar i{display:block;height:100%;background:linear-gradient(90deg,#1f6feb,#58a6ff);border-radius:99px}
+                .spec{display:flex;align-items:flex-end;gap:2px;height:34px;margin:10px 0 4px}
+                .spec i{flex:1;min-height:2px;border-radius:2px;background:linear-gradient(180deg,#7c4dff,#58a6ff);transition:height .08s linear}
                 .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
                 #empty{color:var(--dim);text-align:center;padding:60px 0}
                 #dock{position:fixed;left:0;right:0;bottom:0;background:rgba(13,17,23,.92);backdrop-filter:blur(12px);
@@ -353,6 +391,7 @@ public final class WebPlayerServer {
                 let selected = null;
                 let currentKey = '';
                 let rooms = [];
+                let spectra = {};
 
                 const fmt = ms => {
                   const total = Math.max(0, Math.round((ms || 0) / 1000));
@@ -377,6 +416,8 @@ public final class WebPlayerServer {
                       + '<span class="tag ' + (room.paused ? 'paused' : 'live') + '">' + (room.paused ? '已暂停' : '直播中') + '</span></div>'
                       + '<div class="name">' + esc(room.title || '未知歌曲') + '</div>'
                       + '<div class="artist">' + esc(room.artist || '') + '</div>'
+                      + '<div class="spec" data-room="' + esc(room.id) + '">'
+                      + Array.from({length: 16}, () => '<i style="height:4%"></i>').join('') + '</div>'
                       + '<div class="bar"><i style="width:' + progress + '%"></i></div>'
                       + '<div class="meta"><span>' + fmt(room.position) + ' / ' + fmt(room.duration) + '</span>'
                       + '<span>队列 ' + room.queue + '</span></div></div>';
@@ -434,9 +475,34 @@ public final class WebPlayerServer {
                     if (!response.ok) throw new Error('HTTP ' + response.status);
                     rooms = await response.json();
                     render();
+                    paintSpectra();
                     setStatus('在线 · ' + rooms.length + ' 个播放中');
                   } catch (e) {
                     setStatus('连接失败', true);
+                  }
+                }
+
+                function paintSpectra() {
+                  document.querySelectorAll('.spec').forEach(el => {
+                    const bands = spectra[el.dataset.room];
+                    if (!bands) return;
+                    const bars = el.children;
+                    for (let i = 0; i < bars.length; i++) {
+                      bars[i].style.height = Math.max(3, Math.round((bands[i] || 0) * 100)) + '%';
+                    }
+                  });
+                }
+
+                async function refreshSpectra() {
+                  if (document.hidden) return;
+                  try {
+                    const response = await fetch('/api/spectra' + suffix, {cache: 'no-store'});
+                    if (!response.ok) return;
+                    const list = await response.json();
+                    spectra = {};
+                    for (const item of list) spectra[item.id] = item.bands;
+                    paintSpectra();
+                  } catch (e) {
                   }
                 }
 
@@ -446,6 +512,7 @@ public final class WebPlayerServer {
 
                 refresh();
                 setInterval(refresh, 2500);
+                setInterval(refreshSpectra, 150);
                 </script>
                 </body>
                 </html>

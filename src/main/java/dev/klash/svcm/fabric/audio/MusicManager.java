@@ -224,6 +224,10 @@ public final class MusicManager {
             return owner.getName().getString();
         }
 
+        public String id() {
+            return owner.getStringUUID();
+        }
+
         public String currentTitle() {
             AudioTrack track = player.getPlayingTrack();
 
@@ -384,6 +388,7 @@ public final class MusicManager {
             AudioTrack track = player.getPlayingTrack();
 
             if (track == null || owner.isRemoved()) {
+                Spectrum.clear(id());
                 hideBossBar();
                 return;
             }
@@ -602,6 +607,7 @@ public final class MusicManager {
             player.stopTrack();
             player.setPaused(false);
             applyMeta("", "", "");
+            Spectrum.clear(id());
             hideBossBar();
         }
 
@@ -684,6 +690,7 @@ public final class MusicManager {
             try {
                 if (player.provide(frame)) {
                     byte[] data = frame.getData();
+                    Spectrum.update(id(), data);
                     short[] stereo = new short[data.length / 2];
                     java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                             .asShortBuffer().get(stereo);
