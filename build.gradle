@@ -51,8 +51,8 @@ dependencies {
      'com.fasterxml.jackson.core:jackson-core:2.15.2',
      'com.fasterxml.jackson.core:jackson-databind:2.15.2',
      'com.fasterxml.jackson.core:jackson-annotations:2.15.2',
-     'org.mozilla:rhino:1.7.14',
-     'org.mozilla:rhino-engine:1.7.14',
+     'org.mozilla:rhino:1.7.15',
+     'org.mozilla:rhino-engine:1.7.15',
      'org.jsoup:jsoup:1.16.1',
      'commons-io:commons-io:2.13.0',
      'net.iharder:base64:2.3.9',
@@ -63,6 +63,10 @@ dependencies {
     include 'dev.arbjerg:lavaplayer-natives:2.2.6'
     implementation 'dev.lavalink.youtube:v2:1.18.1'
     include 'dev.lavalink.youtube:v2:1.18.1'
+    implementation 'dev.lavalink.youtube:common:1.18.1'
+    include 'dev.lavalink.youtube:common:1.18.1'
+    implementation 'com.grack:nanojson:1.7'
+    include 'com.grack:nanojson:1.7'
 }
 
 processResources {
