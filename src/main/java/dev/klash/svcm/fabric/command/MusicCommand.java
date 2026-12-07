@@ -11,6 +11,9 @@ import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import dev.klash.svcm.fabric.audio.CatalogueStore;
 import dev.klash.svcm.fabric.audio.MusicManager;
 import dev.klash.svcm.fabric.config.Lang;
+import dev.klash.svcm.fabric.login.LoginManager;
+import dev.klash.svcm.fabric.login.LoginPlatform;
+import dev.klash.svcm.fabric.login.LoginStore;
 import dev.klash.svcm.fabric.source.BilibiliApi;
 import dev.klash.svcm.fabric.source.KugouApi;
 import dev.klash.svcm.fabric.source.NetEaseApi;
@@ -114,9 +117,22 @@ public final class MusicCommand {
                 .then(Commands.literal("listen").executes(MusicCommand::listen))
                 .then(Commands.literal("web").executes(MusicCommand::listen))
                 .then(Commands.literal("login")
-                        .then(Commands.argument("source", StringArgumentType.word())
-                                .then(Commands.argument("cookie", StringArgumentType.greedyString())
-                                        .executes(MusicCommand::login))))
+                        .executes(MusicCommand::loginStatusAll)
+                        .then(Commands.literal("status").executes(MusicCommand::loginStatusAll))
+                        .then(Commands.literal("logout").executes(MusicCommand::loginLogoutAll))
+                        .then(Commands.argument("platform", StringArgumentType.word())
+                                .suggests((context, builder) -> {
+                                    for (var platform : dev.klash.svcm.fabric.login.LoginPlatform.values()) {
+                                        builder.suggest(platform.id());
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(MusicCommand::loginStart)
+                                .then(Commands.literal("status").executes(MusicCommand::loginStatus))
+                                .then(Commands.literal("logout").executes(MusicCommand::loginLogout))
+                                .then(Commands.literal("cookie")
+                                        .then(Commands.argument("cookie", StringArgumentType.greedyString())
+                                                .executes(MusicCommand::loginCookie)))))
                 .then(Commands.literal("collect")
                         .executes(MusicCommand::collect)
                         .then(Commands.argument("identifier", StringArgumentType.greedyString())
@@ -795,30 +811,194 @@ public final class MusicCommand {
         return 1;
     }
 
-    private static int login(CommandContext<CommandSourceStack> ctx) {
-        ServerPlayer caller = ctx.getSource().getPlayer();
+    private static ServerPlayer loginActor(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
 
-        if (caller != null && !dev.klash.svcm.fabric.config.ModConfig.isAdmin(
-                caller.getUUID(), caller.getName().getString())) {
-            error(ctx, "你不在 music.admins 名单中");
+        if (player == null) {
+            error(ctx, "该命令只能由玩家执行");
+            return null;
+        }
+
+        if (!isAdmin(ctx, player)) {
+            error(ctx, "你没有权限管理登录");
+            return null;
+        }
+
+        return player;
+    }
+
+    private static int loginStatusAll(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = loginActor(ctx);
+
+        if (player == null) {
             return 0;
         }
 
-        String source = StringArgumentType.getString(ctx, "source").toLowerCase();
-        String cookie = StringArgumentType.getString(ctx, "cookie");
+        reply(ctx, c(ChatFormatting.AQUA, "—— 账号状态 ——"));
 
-        switch (source) {
-            case "kugou" -> KugouApi.setCookie(KugouApi.Platform.STANDARD, cookie);
-            case "kugouconcept" -> KugouApi.setCookie(KugouApi.Platform.CONCEPT, cookie);
-            case "netease" -> NetEaseApi.setCookie(cookie);
-            default -> {
-                error(ctx, "未知音源，可用：kugou / kugouconcept / netease");
-                return 1;
-            }
+        for (LoginPlatform platform : LoginPlatform.values()) {
+            reply(ctx, loginLine(platform));
         }
 
-        reply(ctx, c(ChatFormatting.GREEN, "已设置 " + source + " 登录凭证（本次运行有效）"));
+        reply(ctx, c(ChatFormatting.GRAY,
+                "/music login <平台> 扫码；<平台> status / logout / cookie <值>"));
         return 1;
+    }
+
+    private static Component loginLine(LoginPlatform platform) {
+        boolean loggedIn = LoginStore.isLoggedIn(platform);
+        String nickname = LoginStore.nickname(platform);
+        Component state = loggedIn
+                ? Component.literal(nickname.isBlank() ? "已登录" : "已登录（" + nickname + "）")
+                        .withStyle(ChatFormatting.GREEN)
+                : Component.literal("未登录").withStyle(ChatFormatting.RED);
+        return Component.literal("  " + platform.label() + "：").withStyle(ChatFormatting.GRAY)
+                .append(state);
+    }
+
+    private static int loginStart(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = loginActor(ctx);
+
+        if (player == null) {
+            return 0;
+        }
+
+        LoginPlatform platform = LoginPlatform.parse(StringArgumentType.getString(ctx, "platform"));
+
+        if (platform == null) {
+            error(ctx, "未知平台，可用：netease / bilibili / kugou / kugouconcept");
+            return 1;
+        }
+
+        LoginManager.start(player, platform);
+        return 1;
+    }
+
+    private static int loginStatus(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = loginActor(ctx);
+
+        if (player == null) {
+            return 0;
+        }
+
+        LoginPlatform platform = LoginPlatform.parse(StringArgumentType.getString(ctx, "platform"));
+
+        if (platform == null) {
+            error(ctx, "未知平台");
+            return 1;
+        }
+
+        reply(ctx, loginLine(platform));
+        return 1;
+    }
+
+    private static int loginLogout(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = loginActor(ctx);
+
+        if (player == null) {
+            return 0;
+        }
+
+        LoginPlatform platform = LoginPlatform.parse(StringArgumentType.getString(ctx, "platform"));
+
+        if (platform == null) {
+            error(ctx, "未知平台");
+            return 1;
+        }
+
+        LoginStore.clear(platform);
+        reply(ctx, c(ChatFormatting.GREEN, "已退出 " + platform.label() + " 登录"));
+        return 1;
+    }
+
+    private static int loginLogoutAll(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = loginActor(ctx);
+
+        if (player == null) {
+            return 0;
+        }
+
+        LoginStore.clearAll();
+        reply(ctx, c(ChatFormatting.GREEN, "已退出全部账号登录"));
+        return 1;
+    }
+
+    private static int loginCookie(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = loginActor(ctx);
+
+        if (player == null) {
+            return 0;
+        }
+
+        LoginPlatform platform = LoginPlatform.parse(StringArgumentType.getString(ctx, "platform"));
+
+        if (platform == null) {
+            error(ctx, "未知平台");
+            return 1;
+        }
+
+        String cookie = StringArgumentType.getString(ctx, "cookie").trim();
+
+        if (cookie.isBlank() || !cookie.contains(platform.requiredCookie())) {
+            error(ctx, "Cookie 里需要包含 " + platform.requiredCookie());
+            return 1;
+        }
+
+        reply(ctx, c(ChatFormatting.GRAY, "正在验证 " + platform.label() + " Cookie…"));
+        final LoginPlatform target = platform;
+        final String value = cookie;
+
+        Thread worker = new Thread(() -> {
+            try {
+                String nickname = "";
+
+                switch (target) {
+                    case NETEASE -> {
+                        String fetched = NetEaseApi.loginWithCookie(value);
+
+                        if (fetched == null) {
+                            errorAsync(ctx, "网易云 Cookie 无效");
+                            return;
+                        }
+
+                        nickname = fetched;
+                    }
+                    case BILIBILI -> {
+                        String fetched = BilibiliApi.nickname(value);
+
+                        if (fetched == null) {
+                            errorAsync(ctx, "B 站 Cookie 无效");
+                            return;
+                        }
+
+                        BilibiliApi.setCookie(value);
+                        nickname = fetched;
+                    }
+                    default -> KugouApi.setCookie(
+                            target == LoginPlatform.KUGOU_CONCEPT
+                                    ? KugouApi.Platform.CONCEPT : KugouApi.Platform.STANDARD,
+                            value);
+                }
+
+                LoginStore.save(target, value, nickname);
+                String display = nickname.isBlank() ? target.label() : nickname;
+                async(ctx, () -> reply(ctx, c(ChatFormatting.GREEN,
+                        target.label() + " 登录成功：" + display)));
+            } catch (Exception e) {
+                errorAsync(ctx, "登录失败：" + e.getMessage());
+            }
+        }, "svcm-login-cookie");
+        worker.setDaemon(true);
+        worker.start();
+        return 1;
+    }
+
+    private static void async(CommandContext<CommandSourceStack> ctx, Runnable task) {
+        ctx.getSource().getServer().execute(task);
+    }
+
+    private static void errorAsync(CommandContext<CommandSourceStack> ctx, String text) {
+        async(ctx, () -> error(ctx, text));
     }
 
     private static int collect(CommandContext<CommandSourceStack> ctx) {

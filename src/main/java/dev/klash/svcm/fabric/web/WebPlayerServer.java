@@ -61,6 +61,7 @@ public final class WebPlayerServer {
             server.createContext("/api/now", exchange -> guard(exchange, WebPlayerServer::nowJson, "application/json"));
             server.createContext("/api/queue", exchange -> guard(exchange, WebPlayerServer::queueJson, "application/json"));
             server.createContext("/audio", WebPlayerServer::audio);
+            server.createContext("/qr/", WebPlayerServer::qr);
             server.createContext("/", exchange -> guard(exchange, WebPlayerServer::page, "text/html"));
             server.setExecutor(WORKERS);
             server.start();
@@ -102,8 +103,40 @@ public final class WebPlayerServer {
         }
     }
 
-    private static void audio(HttpExchange exchange) throws IOException {
+    private static void qr(HttpExchange exchange) throws IOException {
         try {
+            if (!authorized(exchange)) {
+                deny(exchange);
+                return;
+            }
+
+            String path = exchange.getRequestURI().getPath();
+            String id = path.substring("/qr/".length());
+
+            if (id.endsWith(".png")) {
+                id = id.substring(0, id.length() - 4);
+            }
+
+            byte[] png = dev.klash.svcm.fabric.login.LoginManager.qrPng(id);
+
+            if (png == null) {
+                exchange.sendResponseHeaders(404, -1);
+                return;
+            }
+
+            exchange.getResponseHeaders().set("Content-Type", "image/png");
+            exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            exchange.sendResponseHeaders(200, png.length);
+
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(png);
+            }
+        } finally {
+            exchange.close();
+        }
+    }
+
+    private static void audio(HttpExchange exchange) throws IOException {        try {
             if (!authorized(exchange)) {
                 deny(exchange);
                 return;

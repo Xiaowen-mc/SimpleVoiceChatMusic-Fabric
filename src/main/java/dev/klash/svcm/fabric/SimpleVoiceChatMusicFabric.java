@@ -32,6 +32,8 @@ public final class SimpleVoiceChatMusicFabric implements ModInitializer {
             dev.klash.svcm.fabric.source.NetEaseApi.setCookie(neteaseCookie);
         }
 
+        dev.klash.svcm.fabric.login.LoginStore.loadAndApply();
+
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register(
                 (handler, sender, server) ->
                         dev.klash.svcm.fabric.voice.SvcmGroups.autoJoin(handler.getPlayer()));

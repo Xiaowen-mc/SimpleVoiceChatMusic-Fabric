@@ -28,7 +28,7 @@
 - **歌词**：优先按酷狗曲目 ID 获取 LRC，其次按「歌名 + 作者」匹配网易云歌词，显示在 ActionBar，可配颜色 / 偏移
 - **收藏歌单**：默认「我的喜欢」，可自建多个目录；`/music catalogue` 管理，支持整单播放
 - **Dialog 菜单**：`/music menu` 打开服务端下发的图形菜单（暂停 / 继续 / 跳过 / 停止 / 音量 / 收藏 / 队列 / 网页收听 / 刷新）
-- **管理员登录**：`/music login` 设置酷狗 / 网易云 Cookie（仅本次运行有效），解锁会员曲库
+- **账号登录**：管理员 `/music login` 扫码（网易云 / B 站 / 酷狗），凭证持久化并在重启后自动加载；也可用浏览器 Cookie 登录
 - **自动建组**：玩家进服自动加入 `music.default-group` 语音组
 - **网页收听**：内置 HTTP 状态页和音频流代理，浏览器里也能听（见下文）
 - **配置与提示文本**：YAML 配置 + 可编辑的中文 / 英文 lang 文件
@@ -62,7 +62,11 @@
 | `/music catalogue` | 查看所有目录 |
 | `/music catalogue create/delete/play/add/list/remove ...` | 管理收藏目录（歌单） |
 | `/music listen` / `/music web` | 获取网页收听地址 |
-| `/music login <kugou \| kugouconcept \| netease> <cookie>` | 管理员：设置音源登录凭证 |
+| `/music login` | 管理员：查看所有平台登录状态 |
+| `/music login <平台>` | 管理员：扫码登录（网易云 / B 站 / 酷狗 / 酷狗概念版） |
+| `/music login <平台> status` / `logout` | 管理员：查看 / 退出某个平台 |
+| `/music login <平台> cookie <值>` | 管理员：用浏览器 Cookie 登录 |
+| `/music login logout` | 管理员：退出全部平台 |
 | `/music menu` | 打开 Dialog 图形菜单 |
 | `/music kill` | 管理员：重置播放器（连续执行两次确认） |
 | `/music register` | 管理员：检查语音服务是否就绪 |
@@ -160,6 +164,26 @@ web:
 /music catalogue delete 我的歌单       # 删除目录（「我的喜欢」不可删）
 ```
 
+## 账号登录
+
+管理员执行 `/music login <平台>` 会生成二维码链接（内置网页 `/qr/<id>.png`），
+用对应 App 扫码并在手机上确认后，凭证写入 `config/simplevoicechatmusic/logins.json`，
+下次启动自动加载。
+
+```bash
+/music login                       # 查看所有平台状态
+/music login netease               # 网易云扫码
+/music login bilibili              # B 站扫码
+/music login kugou                 # 酷狗扫码（kugouconcept 为概念版）
+/music login netease status        # 查看单个平台
+/music login netease logout        # 退出单个平台
+/music login logout                # 退出全部平台
+/music login netease cookie MUSIC_U=...   # Cookie 兜底
+```
+
+> 二维码依赖网页服务，需要 `web.enabled: true`；未开启时 PNG 会保存到
+> `config/simplevoicechatmusic/qr/`，可自行打开。`logins.json` 等同于账号密码，不要分享。
+
 ## 网页收听
 
 在配置里打开：
@@ -203,7 +227,6 @@ gradle build
 
 - Dialog 菜单需要客户端为 26.3（原版即可，不需要额外模组），低版本客户端只能使用命令；
 - 音量 / 低音 / 循环目前按玩家生效，插件版是按语音组生效（后续会改成组设置）；
-- `/music login` 设置的 Cookie 只在本次运行内有效，重启后需要重新设置或写进配置文件；
 - 歌词是按曲目信息匹配的，纯音乐或冷门歌曲可能没有歌词。
 
 ## 许可
