@@ -1135,8 +1135,9 @@ public final class MusicCommand {
         boolean added = CatalogueStore.add(player.getUUID(), listName, track.getIdentifier(),
                 session.currentTitle(), session.currentArtist());
         reply(ctx, c(added ? ChatFormatting.GREEN : ChatFormatting.YELLOW,
-                added ? "已收藏到「" + listName + "」：" + MusicManager.Session.label(track)
-                        : "已在「" + listName + "」中"));
+                added ? Lang.tr(player, "catalogue.collected",
+                        "list", listName, "track", MusicManager.Session.label(track))
+                        : Lang.tr(player, "catalogue.already", "list", listName)));
         return 1;
     }
 
@@ -1197,7 +1198,7 @@ public final class MusicCommand {
         var entries = CatalogueStore.list(player.getUUID(), name);
 
         if (entries.isEmpty()) {
-            reply(ctx, c(ChatFormatting.GRAY, "「" + name + "」还是空的，用 /music collect 收藏当前歌曲"));
+            reply(ctx, c(ChatFormatting.GRAY, Lang.tr(player, "catalogue.empty", "list", name)));
             return 1;
         }
 
@@ -1277,7 +1278,8 @@ public final class MusicCommand {
                     entry.artist() == null ? "" : entry.artist()), false);
         }
 
-        reply(ctx, c(ChatFormatting.GREEN, "已开始播放「" + name + "」（" + entries.size() + " 首）"));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr(player, "catalogue.play-queued",
+                "name", name, "count", String.valueOf(entries.size()))));
         return 1;
     }
 

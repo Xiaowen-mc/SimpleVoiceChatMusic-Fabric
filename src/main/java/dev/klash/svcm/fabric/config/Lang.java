@@ -86,6 +86,12 @@ public final class Lang {
               cookie-ok: "{platform} 登录成功：{nickname}"
               cookie-invalid: "{platform} Cookie 无效"
               failed: "登录失败：{reason}"
+            catalogue:
+              collected: "已收藏到「{list}」：{track}"
+              already: "已在「{list}」中"
+              empty: "「{list}」还是空的，用 /music collect 收藏当前歌曲"
+              header: "—— {name} ({count}) ——"
+              play-queued: "已开始播放「{name}」（{count} 首）"
             control:
               skipped: "已切歌"
               paused: "已暂停"
@@ -167,6 +173,12 @@ public final class Lang {
               cookie-ok: "{platform} login succeeded: {nickname}"
               cookie-invalid: "Invalid {platform} cookie"
               failed: "Login failed: {reason}"
+            catalogue:
+              collected: "Collected into \"{list}\": {track}"
+              already: "Already in \"{list}\""
+              empty: "\"{list}\" is empty, use /music collect to save the current song"
+              header: "-- {name} ({count}) --"
+              play-queued: "Playing \"{name}\" ({count} tracks)"
             control:
               skipped: "Skipped"
               paused: "Paused"
