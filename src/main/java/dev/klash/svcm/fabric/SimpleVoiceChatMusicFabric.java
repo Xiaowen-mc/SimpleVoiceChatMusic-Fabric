@@ -33,6 +33,7 @@ public final class SimpleVoiceChatMusicFabric implements ModInitializer {
         }
 
         dev.klash.svcm.fabric.login.LoginStore.loadAndApply();
+        dev.klash.svcm.fabric.network.MenuNetwork.init();
 
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register(
                 (handler, sender, server) ->

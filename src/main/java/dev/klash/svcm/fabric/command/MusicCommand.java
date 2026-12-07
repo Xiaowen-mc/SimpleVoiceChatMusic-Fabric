@@ -803,6 +803,10 @@ public final class MusicCommand {
         }
 
         try {
+            if (dev.klash.svcm.fabric.network.MenuNetwork.openMenu(player)) {
+                return 1;
+            }
+
             dev.klash.svcm.fabric.ui.MusicMenu.open(player);
         } catch (Exception e) {
             error(ctx, "打开菜单失败：" + e.getMessage());

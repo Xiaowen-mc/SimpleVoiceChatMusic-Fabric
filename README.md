@@ -27,7 +27,7 @@
 - **Boss 栏**：显示歌名、作者、进度条，颜色 / 样式可配置
 - **歌词**：优先按酷狗曲目 ID 获取 LRC，其次按「歌名 + 作者」匹配网易云歌词，显示在 ActionBar，可配颜色 / 偏移
 - **收藏歌单**：默认「我的喜欢」，可自建多个目录；`/music catalogue` 管理，支持整单播放
-- **Dialog 菜单**：`/music menu` 打开服务端下发的图形菜单（暂停 / 继续 / 跳过 / 停止 / 音量 / 收藏 / 队列 / 网页收听 / 刷新）
+- **图形菜单**：`/music menu` 打开菜单；装了客户端模组时是完整的客户端 GUI，否则是原版 Dialog 菜单
 - **账号登录**：管理员 `/music login` 扫码（网易云 / B 站 / 酷狗），凭证持久化并在重启后自动加载；也可用浏览器 Cookie 登录
 - **自动建组**：玩家进服自动加入 `music.default-group` 语音组
 - **网页收听**：内置 HTTP 状态页和音频流代理，浏览器里也能听（见下文）
@@ -36,7 +36,7 @@
 ## 安装
 
 1. 下载 Release 里的 jar，或按「从源码构建」自行编译；
-2. 放进服务端 `mods/` 目录（客户端只需要 Simple Voice Chat，不需要装本模组）；
+2. 放进服务端 `mods/` 目录（客户端只需要 Simple Voice Chat；想用客户端 GUI 菜单就把同一个 jar 也装到客户端）；
 3. 启动服务器，生成 `config/simplevoicechatmusic.yml`；
 4. 玩家进入语音组后执行 `/music play <歌名或链接>`。
 
@@ -67,7 +67,7 @@
 | `/music login <平台> status` / `logout` | 管理员：查看 / 退出某个平台 |
 | `/music login <平台> cookie <值>` | 管理员：用浏览器 Cookie 登录 |
 | `/music login logout` | 管理员：退出全部平台 |
-| `/music menu` | 打开 Dialog 图形菜单 |
+| `/music menu` | 打开图形菜单（客户端模组 → GUI，原版 → Dialog） |
 | `/music kill` | 管理员：重置播放器（连续执行两次确认） |
 | `/music register` | 管理员：检查语音服务是否就绪 |
 
@@ -183,6 +183,15 @@ web:
 
 > 二维码依赖网页服务，需要 `web.enabled: true`；未开启时 PNG 会保存到
 > `config/simplevoicechatmusic/qr/`，可自行打开。`logins.json` 等同于账号密码，不要分享。
+
+## 客户端 GUI（可选）
+
+把同一个 jar 也放进客户端 `mods/` 后：
+
+- 按 **M** 或执行 `/music menu` 打开客户端播放器；
+- 界面包含当前歌曲、进度、队列、音量、低音、循环、音源，以及暂停 / 跳过 / 停止 / 刷新按钮；
+- 服务端通过自定义 payload 推送状态，按钮最终执行对应的 `/music ...` 命令，行为与手打完全一致；
+- 只装服务端时，`/music menu` 会自动退回原版 Dialog 菜单，不影响原版客户端。
 
 ## 网页收听
 
