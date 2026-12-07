@@ -245,10 +245,10 @@ https://music.example.com/?token=<web.token>
 
 ## 从源码构建
 
-需要 **JDK 25** 和 **Gradle 9**（项目没有附带 wrapper）：
+需要 **JDK 25**。项目自带 Gradle Wrapper：
 
 ```bash
-gradle build
+./gradlew build        # Windows: gradlew.bat build
 ```
 
 产物在 `build/libs/simplevoicechatmusic-fabric-<version>.jar`。
