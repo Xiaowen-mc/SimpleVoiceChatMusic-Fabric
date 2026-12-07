@@ -28,5 +28,7 @@
   "gui.simplevoicechatmusic.source_kugou": "酷狗",
   "gui.simplevoicechatmusic.source_kugouconcept": "酷狗概念版",
   "gui.simplevoicechatmusic.source_youtube": "YouTube",
-  "gui.simplevoicechatmusic.source_soundcloud": "SoundCloud"
+  "gui.simplevoicechatmusic.source_soundcloud": "SoundCloud",
+  "gui.simplevoicechatmusic.play_input": "播放输入",
+  "gui.simplevoicechatmusic.search_hint": "输入歌名、BV 号或链接，然后点「播放输入」"
 }

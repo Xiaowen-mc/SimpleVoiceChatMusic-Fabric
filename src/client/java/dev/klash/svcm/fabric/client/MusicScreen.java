@@ -6,6 +6,7 @@ import dev.klash.svcm.fabric.network.MenuNetwork.MenuStatePayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -17,7 +18,7 @@ import java.util.List;
 public final class MusicScreen extends Screen {
 
     private static final int PANEL_WIDTH = 480;
-    private static final int PANEL_HEIGHT = 360;
+    private static final int PANEL_HEIGHT = 400;
     private static final int BG = 0xD00B1018;
     private static final int PANEL = 0xFF121A24;
     private static final int ACCENT = 0xFF4FC3F7;
@@ -31,6 +32,7 @@ public final class MusicScreen extends Screen {
     private MenuStatePayload state;
     private long stateAt;
     private int ticks;
+    private EditBox searchBox;
 
     public MusicScreen() {
         super(Component.literal("SimpleVoiceChatMusic"));
@@ -57,6 +59,7 @@ public final class MusicScreen extends Screen {
                 {"gui.simplevoicechatmusic.loop", "loop"},
                 {"gui.simplevoicechatmusic.source", "source"},
                 {"gui.simplevoicechatmusic.refresh", "refresh"},
+                {"gui.simplevoicechatmusic.play_input", "play-input"},
                 {"gui.simplevoicechatmusic.close", "close"},
         };
 
@@ -71,6 +74,12 @@ public final class MusicScreen extends Screen {
                     .bounds(x, y, buttonWidth, buttonHeight)
                     .build());
         }
+
+        searchBox = new EditBox(font, panelX + 16, panelY + 326, panelWidth() - 32, 20,
+                Component.translatable("gui.simplevoicechatmusic.search_hint"));
+        searchBox.setMaxLength(512);
+        searchBox.setHint(Component.translatable("gui.simplevoicechatmusic.search_hint"));
+        addRenderableWidget(searchBox);
 
         ClientPlayNetworking.send(MenuRequestPayload.INSTANCE);
     }
@@ -196,6 +205,17 @@ public final class MusicScreen extends Screen {
             }
             case "refresh" -> {
                 ClientPlayNetworking.send(MenuRequestPayload.INSTANCE);
+                return;
+            }
+            case "play-input" -> {
+                String query = searchBox == null ? "" : searchBox.getValue().trim();
+
+                if (query.isBlank()) {
+                    return;
+                }
+
+                ClientPlayNetworking.send(new MenuActionPayload("play", query));
+                searchBox.setValue("");
                 return;
             }
             case "close" -> {
