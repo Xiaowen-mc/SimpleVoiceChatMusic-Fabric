@@ -1005,20 +1005,23 @@ public final class MusicCommand {
         LoginPlatform platform = LoginPlatform.parse(StringArgumentType.getString(ctx, "platform"));
 
         if (platform == null) {
-            error(ctx, "未知平台");
+            error(ctx, Lang.tr(player, "login.unknown-platform"));
             return 1;
         }
 
         String cookie = StringArgumentType.getString(ctx, "cookie").trim();
 
         if (cookie.isBlank() || !cookie.contains(platform.requiredCookie())) {
-            error(ctx, "Cookie 里需要包含 " + platform.requiredCookie());
+            error(ctx, Lang.tr(player, "login.cookie-required",
+                    "cookie", platform.requiredCookie()));
             return 1;
         }
 
-        reply(ctx, c(ChatFormatting.GRAY, "正在验证 " + platform.label() + " Cookie…"));
+        reply(ctx, c(ChatFormatting.GRAY, Lang.tr(player, "login.cookie-checking",
+                "platform", platform.label())));
         final LoginPlatform target = platform;
         final String value = cookie;
+        final ServerPlayer actor = player;
 
         Thread worker = new Thread(() -> {
             try {
@@ -1029,7 +1032,8 @@ public final class MusicCommand {
                         String fetched = NetEaseApi.loginWithCookie(value);
 
                         if (fetched == null) {
-                            errorAsync(ctx, "网易云 Cookie 无效");
+                            errorAsync(ctx, Lang.tr(actor, "login.cookie-invalid",
+                                    "platform", target.label()));
                             return;
                         }
 
@@ -1039,7 +1043,8 @@ public final class MusicCommand {
                         String fetched = BilibiliApi.nickname(value);
 
                         if (fetched == null) {
-                            errorAsync(ctx, "B 站 Cookie 无效");
+                            errorAsync(ctx, Lang.tr(actor, "login.cookie-invalid",
+                                    "platform", target.label()));
                             return;
                         }
 
@@ -1055,9 +1060,10 @@ public final class MusicCommand {
                 LoginStore.save(target, value, nickname);
                 String display = nickname.isBlank() ? target.label() : nickname;
                 async(ctx, () -> reply(ctx, c(ChatFormatting.GREEN,
-                        target.label() + " 登录成功：" + display)));
+                        Lang.tr(actor, "login.cookie-ok",
+                                "platform", target.label(), "nickname", display))));
             } catch (Exception e) {
-                errorAsync(ctx, "登录失败：" + e.getMessage());
+                errorAsync(ctx, Lang.tr(actor, "login.failed", "reason", String.valueOf(e.getMessage())));
             }
         }, "svcm-login-cookie");
         worker.setDaemon(true);
