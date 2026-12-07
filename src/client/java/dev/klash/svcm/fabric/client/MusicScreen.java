@@ -47,17 +47,17 @@ public final class MusicScreen extends Screen {
         int startY = panelY + 214;
 
         String[][] buttons = {
-                {"暂停 / 继续", "toggle"},
-                {"跳过", "skip"},
-                {"停止", "stop"},
-                {"音量 -", "vol-"},
-                {"音量 +", "vol+"},
-                {"低音 -", "bass-"},
-                {"低音 +", "bass+"},
-                {"循环", "loop"},
-                {"音源", "source"},
-                {"刷新", "refresh"},
-                {"关闭", "close"},
+                {"gui.simplevoicechatmusic.pause_resume", "toggle"},
+                {"gui.simplevoicechatmusic.skip", "skip"},
+                {"gui.simplevoicechatmusic.stop", "stop"},
+                {"gui.simplevoicechatmusic.volume_down", "vol-"},
+                {"gui.simplevoicechatmusic.volume_up", "vol+"},
+                {"gui.simplevoicechatmusic.bass_down", "bass-"},
+                {"gui.simplevoicechatmusic.bass_up", "bass+"},
+                {"gui.simplevoicechatmusic.loop", "loop"},
+                {"gui.simplevoicechatmusic.source", "source"},
+                {"gui.simplevoicechatmusic.refresh", "refresh"},
+                {"gui.simplevoicechatmusic.close", "close"},
         };
 
         for (int i = 0; i < buttons.length; i++) {
@@ -66,7 +66,7 @@ public final class MusicScreen extends Screen {
             int x = panelX + 16 + column * (buttonWidth + gap);
             int y = startY + row * (buttonHeight + gap);
             String action = buttons[i][1];
-            addRenderableWidget(Button.builder(Component.literal(buttons[i][0]),
+            addRenderableWidget(Button.builder(Component.translatable(buttons[i][0]),
                             button -> doAction(action))
                     .bounds(x, y, buttonWidth, buttonHeight)
                     .build());
@@ -96,18 +96,22 @@ public final class MusicScreen extends Screen {
         graphics.fill(panelX, panelY, panelX + panelWidth(), panelY + PANEL_HEIGHT, PANEL);
         graphics.fill(panelX, panelY, panelX + panelWidth(), panelY + 2, ACCENT);
 
-        graphics.text(font, Component.literal("音乐播放器"), panelX + 16, panelY + 12, TEXT);
+        graphics.text(font, Component.translatable("gui.simplevoicechatmusic.title"),
+                panelX + 16, panelY + 12, TEXT);
         graphics.text(font, Component.literal("SimpleVoiceChatMusic"), panelX + 16, panelY + 26, MUTED);
 
         if (state == null) {
-            graphics.text(font, Component.literal("正在获取播放状态…"), panelX + 16, panelY + 52, MUTED);
+            graphics.text(font, Component.translatable("gui.simplevoicechatmusic.loading"),
+                    panelX + 16, panelY + 52, MUTED);
             super.extractRenderState(graphics, mouseX, mouseY, partialTick);
             return;
         }
 
-        String title = state.title().isBlank() ? "当前没有播放" : state.title();
+        Component title = state.title().isBlank()
+                ? Component.translatable("gui.simplevoicechatmusic.nothing")
+                : Component.literal(state.title());
         String artist = state.artist().isBlank() ? "" : state.artist();
-        graphics.text(font, Component.literal(title), panelX + 16, panelY + 52, TEXT);
+        graphics.text(font, title, panelX + 16, panelY + 52, TEXT);
         graphics.text(font, Component.literal(artist), panelX + 16, panelY + 66, MUTED);
 
         long position = positionNow();
@@ -125,13 +129,17 @@ public final class MusicScreen extends Screen {
                 barX, barY + 8, MUTED);
 
         String mode = state.loop().isBlank() ? "off" : state.loop();
-        graphics.text(font, Component.literal(
-                        "音量 " + state.volume() + "%  ·  低音 " + state.bass()
-                                + "  ·  循环 " + labelLoop(mode) + "  ·  音源 " + labelSource(state.source())
-                                + (state.paused() ? "  ·  已暂停" : "")),
-                barX, barY + 24, TEXT);
+        Component status = Component.translatable("gui.simplevoicechatmusic.status",
+                state.volume(), state.bass(), labelLoop(mode), labelSource(state.source()));
 
-        graphics.text(font, Component.literal("队列（" + state.queueCount() + " 首）"),
+        if (state.paused()) {
+            status = status.copy().append(Component.translatable("gui.simplevoicechatmusic.paused"));
+        }
+
+        graphics.text(font, status, barX, barY + 24, TEXT);
+
+        graphics.text(font, Component.translatable("gui.simplevoicechatmusic.queue_header",
+                        state.queueCount()),
                 panelX + 16, panelY + 136, MUTED);
 
         String[] queue = state.queue().isBlank() ? new String[0] : state.queue().split("\n");
@@ -143,12 +151,14 @@ public final class MusicScreen extends Screen {
         }
 
         if (state.queueCount() > shown) {
-            graphics.text(font, Component.literal("  … 还有 " + (state.queueCount() - shown) + " 首"),
+            graphics.text(font, Component.translatable("gui.simplevoicechatmusic.more",
+                            state.queueCount() - shown),
                     panelX + 16, panelY + 150 + shown * 12, MUTED);
         }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        graphics.text(font, Component.literal("按 M 打开 / Esc 关闭"), panelX + 16, panelY + PANEL_HEIGHT - 16, MUTED);
+        graphics.text(font, Component.translatable("gui.simplevoicechatmusic.hint"),
+                panelX + 16, panelY + PANEL_HEIGHT - 16, MUTED);
     }
 
     private void doAction(String action) {
@@ -226,24 +236,24 @@ public final class MusicScreen extends Screen {
         return (seconds / 60) + ":" + String.format("%02d", seconds % 60);
     }
 
-    private static String labelLoop(String loop) {
-        return switch (loop) {
-            case "one" -> "单曲";
-            case "all" -> "列表";
-            default -> "顺序";
-        };
+    private static Component labelLoop(String loop) {
+        return Component.translatable(switch (loop) {
+            case "one" -> "gui.simplevoicechatmusic.loop_one";
+            case "all" -> "gui.simplevoicechatmusic.loop_all";
+            default -> "gui.simplevoicechatmusic.loop_off";
+        });
     }
 
-    private static String labelSource(String source) {
-        return switch (source) {
-            case "bilibili" -> "B 站";
-            case "netease" -> "网易云";
-            case "kugou" -> "酷狗";
-            case "kugouconcept" -> "酷狗概念版";
-            case "youtube" -> "YouTube";
-            case "soundcloud" -> "SoundCloud";
-            default -> "全部";
-        };
+    private static Component labelSource(String source) {
+        return Component.translatable(switch (source) {
+            case "bilibili" -> "gui.simplevoicechatmusic.source_bilibili";
+            case "netease" -> "gui.simplevoicechatmusic.source_netease";
+            case "kugou" -> "gui.simplevoicechatmusic.source_kugou";
+            case "kugouconcept" -> "gui.simplevoicechatmusic.source_kugouconcept";
+            case "youtube" -> "gui.simplevoicechatmusic.source_youtube";
+            case "soundcloud" -> "gui.simplevoicechatmusic.source_soundcloud";
+            default -> "gui.simplevoicechatmusic.source_all";
+        });
     }
 
     private static String nextLoop(String loop) {
