@@ -32,14 +32,16 @@ public final class SvcmGroups {
             return;
         }
 
-        String name = ModConfig.defaultGroup();
+        String name = ModConfig.autoGroupName();
         Group group = api.getGroups().stream()
                 .filter(candidate -> name.equals(candidate.getName()))
                 .findFirst()
                 .orElse(null);
 
         if (group == null) {
-            group = api.createGroup(name, null, true);
+            String password = ModConfig.autoGroupPassword();
+            group = api.createGroup(name, password.isEmpty() ? null : password,
+                    ModConfig.autoGroupPersistent());
         }
 
         if (group != null) {

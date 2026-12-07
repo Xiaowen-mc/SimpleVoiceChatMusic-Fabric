@@ -97,7 +97,12 @@ music:
   default-source: all       # all / bilibili / netease / kugou / kugouconcept / youtube / soundcloud
   per-source-limit: 5       # 旧键，max-search-results 缺失时使用
   default-group: 音乐        # 自动加入的语音组名
-  auto-join-group: true     # 进服自动加入上面的组
+  auto-join-group: true     # 旧键，auto-group.enabled 缺失时使用
+  auto-group:
+    enabled: true           # 进服自动加入下面的语音组
+    name: 音乐
+    password: ""            # 留空 = 无密码
+    persistent: true        # SVC 保存，重启后仍存在
   admins: []                # 允许执行 /music login、/music kill 的玩家（UUID 或名字）
   all-sources:
     youtube: true           # all 音源模式是否查 YouTube

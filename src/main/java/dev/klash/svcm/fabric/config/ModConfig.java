@@ -24,6 +24,11 @@ public final class ModConfig {
               per-source-limit: 5
               default-group: 音乐
               auto-join-group: true
+              auto-group:
+                enabled: true
+                name: 音乐
+                password: ""
+                persistent: true
               admins: []
               all-sources:
                 youtube: true
@@ -194,13 +199,43 @@ public final class ModConfig {
         return !(value instanceof Boolean bool) || bool;
     }
 
-    public static String defaultGroup() {        Object value = get("music.default-group");
+    public static String defaultGroup() {
+        Object value = get("music.default-group");
         return value == null ? "音乐" : String.valueOf(value).trim();
     }
 
-    public static boolean autoJoinGroup() {
-        Object value = get("music.auto-join-group");
+    /**
+     * 自动创建的语音组名：优先 auto-group.name，回退旧键 default-group。
+     */
+    public static String autoGroupName() {
+        Object value = get("music.auto-group.name");
+
+        if (value != null && !String.valueOf(value).isBlank()) {
+            return String.valueOf(value).trim();
+        }
+
+        return defaultGroup();
+    }
+
+    public static String autoGroupPassword() {
+        Object value = get("music.auto-group.password");
+        return value == null ? "" : String.valueOf(value).trim();
+    }
+
+    public static boolean autoGroupPersistent() {
+        Object value = get("music.auto-group.persistent");
         return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static boolean autoJoinGroup() {
+        Object value = get("music.auto-group.enabled");
+
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+
+        Object legacy = get("music.auto-join-group");
+        return !(legacy instanceof Boolean old) || old;
     }
 
     public static float defaultBassboost() {
