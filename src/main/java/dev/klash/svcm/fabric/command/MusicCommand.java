@@ -496,7 +496,11 @@ public final class MusicCommand {
                                 .append(Component.literal("  "))
                                 .append(clickable("[播放]", ChatFormatting.GREEN,
                                         "/music play https://www.bilibili.com/video/" + video.bvid(),
-                                        "点击播放"));
+                                        "点击播放"))
+                                .append(Component.literal(" "))
+                                .append(clickable("[收藏]", ChatFormatting.GOLD,
+                                        "/music collect bilibili://" + video.bvid(),
+                                        "收藏到我的喜欢"));
                         reply(ctx, line);
                     }
                 } catch (Exception e) {
@@ -519,7 +523,10 @@ public final class MusicCommand {
                                 .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD))
                                 .append(Component.literal("  "))
                                 .append(clickable("[播放]", ChatFormatting.GREEN,
-                                        "/music play " + song.identifier(), "点击播放"));
+                                        "/music play " + song.identifier(), "点击播放"))
+                                .append(Component.literal(" "))
+                                .append(clickable("[收藏]", ChatFormatting.GOLD,
+                                        "/music collect " + song.identifier(), "收藏到我的喜欢"));
                         reply(ctx, line);
                     }
                 } catch (Exception e) {
@@ -537,7 +544,10 @@ public final class MusicCommand {
                                 .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD))
                                 .append(Component.literal("  "))
                                 .append(clickable("[播放]", ChatFormatting.GREEN,
-                                        "/music play netease://" + song.id(), "点击播放"));
+                                        "/music play netease://" + song.id(), "点击播放"))
+                                .append(Component.literal(" "))
+                                .append(clickable("[收藏]", ChatFormatting.GOLD,
+                                        "/music collect netease://" + song.id(), "收藏到我的喜欢"));
                         reply(ctx, line);
                     }
                 } catch (Exception e) {
@@ -590,7 +600,10 @@ public final class MusicCommand {
                 var line = Component.literal("  " + (author.isBlank() ? title : author + " - " + title))
                         .withStyle(ChatFormatting.WHITE)
                         .append(Component.literal("  "))
-                        .append(clickable("[播放]", ChatFormatting.GREEN, "/music play " + uri, "点击播放"));
+                        .append(clickable("[播放]", ChatFormatting.GREEN, "/music play " + uri, "点击播放"))
+                        .append(Component.literal(" "))
+                        .append(clickable("[收藏]", ChatFormatting.GOLD,
+                                "/music collect " + uri, "收藏到我的喜欢"));
                 reply(ctx, line);
             }
         } catch (Exception e) {
