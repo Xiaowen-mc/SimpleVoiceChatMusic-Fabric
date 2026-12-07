@@ -117,11 +117,34 @@ public final class MusicCommand {
                         .then(Commands.argument("source", StringArgumentType.word())
                                 .then(Commands.argument("cookie", StringArgumentType.greedyString())
                                         .executes(MusicCommand::login))))
-                .then(Commands.literal("collect").executes(MusicCommand::collect))
+                .then(Commands.literal("collect")
+                        .executes(MusicCommand::collect)
+                        .then(Commands.argument("identifier", StringArgumentType.greedyString())
+                                .executes(MusicCommand::collectIdentifier)))
                 .then(Commands.literal("like").executes(MusicCommand::collect))
                 .then(Commands.literal("favourites").executes(MusicCommand::favourites))
                 .then(Commands.literal("catalogue")
-                        .then(Commands.literal("list").executes(MusicCommand::favourites)))
+                        .executes(MusicCommand::catalogueInfo)
+                        .then(Commands.literal("list")
+                                .executes(MusicCommand::catalogueList)
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(MusicCommand::catalogueList)))
+                        .then(Commands.literal("create")
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(MusicCommand::catalogueCreate)))
+                        .then(Commands.literal("delete")
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(MusicCommand::catalogueDelete)))
+                        .then(Commands.literal("play")
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(MusicCommand::cataloguePlay)))
+                        .then(Commands.literal("add")
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(MusicCommand::catalogueAdd)))
+                        .then(Commands.literal("remove")
+                                .then(Commands.argument("name", StringArgumentType.word())
+                                        .then(Commands.argument("index", IntegerArgumentType.integer(1, 10000))
+                                                .executes(MusicCommand::catalogueRemove)))))
                 .then(Commands.literal("menu").executes(MusicCommand::menu))
                 .then(Commands.literal("kill").executes(MusicCommand::kill))
                 .then(Commands.literal("register").executes(MusicCommand::registerService));
@@ -341,6 +364,11 @@ public final class MusicCommand {
 
     private static void load(CommandContext<CommandSourceStack> ctx, MusicManager.Session session,
                              Resolved resolved) {
+        load(ctx, session, resolved, true);
+    }
+
+    private static void load(CommandContext<CommandSourceStack> ctx, MusicManager.Session session,
+                             Resolved resolved, boolean announce) {
         MusicManager.get().playerManager().loadItemOrdered(session, resolved.url(), new AudioLoadResultHandler() {
             private void play(AudioTrack track) {
                 if (!session.enqueue(track)) {
@@ -357,7 +385,9 @@ public final class MusicCommand {
                     session.setInfo(resolved.url(), resolved.title(), resolved.artist());
                 }
 
-                reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(track))));
+                if (announce) {
+                    reply(ctx, c(ChatFormatting.GREEN, Lang.tr("play.queued", "track", title(track))));
+                }
             }
 
             @Override
@@ -792,6 +822,31 @@ public final class MusicCommand {
     }
 
     private static int collect(CommandContext<CommandSourceStack> ctx) {
+        return collectCurrent(ctx, CatalogueStore.DEFAULT_LIST);
+    }
+
+    private static int collectIdentifier(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        String identifier = StringArgumentType.getString(ctx, "identifier").trim();
+
+        if (identifier.isBlank()) {
+            error(ctx, "用法：/music collect <链接或标识>");
+            return 1;
+        }
+
+        boolean added = CatalogueStore.add(player.getUUID(), CatalogueStore.DEFAULT_LIST,
+                identifier, "", "");
+        reply(ctx, c(added ? ChatFormatting.GREEN : ChatFormatting.YELLOW,
+                added ? "已收藏到「我的喜欢」" : "已在收藏中"));
+        return 1;
+    }
+
+    private static int collectCurrent(CommandContext<CommandSourceStack> ctx, String listName) {
         ServerPlayer player = ctx.getSource().getPlayer();
 
         if (player == null) {
@@ -806,41 +861,177 @@ public final class MusicCommand {
             return 1;
         }
 
-        boolean added = CatalogueStore.add(player.getUUID(), track.getIdentifier(),
+        boolean added = CatalogueStore.add(player.getUUID(), listName, track.getIdentifier(),
                 session.currentTitle(), session.currentArtist());
         reply(ctx, c(added ? ChatFormatting.GREEN : ChatFormatting.YELLOW,
-                added ? "已收藏：" + MusicManager.Session.label(track) : "已在收藏中"));
+                added ? "已收藏到「" + listName + "」：" + MusicManager.Session.label(track)
+                        : "已在「" + listName + "」中"));
         return 1;
     }
 
     private static int favourites(CommandContext<CommandSourceStack> ctx) {
+        return listCatalogue(ctx, CatalogueStore.DEFAULT_LIST);
+    }
+
+    private static int catalogueInfo(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer player = ctx.getSource().getPlayer();
 
         if (player == null) {
             return 0;
         }
 
-        var entries = CatalogueStore.list(player.getUUID());
+        var lists = CatalogueStore.lists(player.getUUID());
+        reply(ctx, c(ChatFormatting.AQUA, "—— 我的音乐 (" + lists.size() + " 个目录) ——"));
 
-        if (entries.isEmpty()) {
-            reply(ctx, c(ChatFormatting.GRAY, "收藏夹为空，用 /music collect 收藏当前歌曲"));
+        for (String name : lists) {
+            int size = CatalogueStore.list(player.getUUID(), name).size();
+            var line = Component.literal("  " + name + " (" + size + ")").withStyle(ChatFormatting.WHITE)
+                    .append(Component.literal("  "))
+                    .append(clickable("[查看]", ChatFormatting.AQUA,
+                            "/music catalogue list " + name, "查看目录内容"))
+                    .append(Component.literal(" "))
+                    .append(clickable("[播放]", ChatFormatting.GREEN,
+                            "/music catalogue play " + name, "播放整个目录"));
+
+            if (!name.equalsIgnoreCase(CatalogueStore.DEFAULT_LIST)) {
+                line = line.append(Component.literal(" "))
+                        .append(clickable("[删除]", ChatFormatting.RED,
+                                "/music catalogue delete " + name, "删除这个目录"));
+            }
+
+            reply(ctx, line);
+        }
+
+        reply(ctx, c(ChatFormatting.GRAY,
+                "/music catalogue create <名字> | add <名字> | remove <名字> <序号>"));
+        return 1;
+    }
+
+    private static int catalogueList(CommandContext<CommandSourceStack> ctx) {
+        return listCatalogue(ctx, nameArgument(ctx));
+    }
+
+    private static int listCatalogue(CommandContext<CommandSourceStack> ctx, String name) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        if (!CatalogueStore.has(player.getUUID(), name)) {
+            error(ctx, "没有这个目录：" + name);
             return 1;
         }
 
-        reply(ctx, c(ChatFormatting.AQUA, "—— 收藏 (" + entries.size() + ") ——"));
+        var entries = CatalogueStore.list(player.getUUID(), name);
+
+        if (entries.isEmpty()) {
+            reply(ctx, c(ChatFormatting.GRAY, "「" + name + "」还是空的，用 /music collect 收藏当前歌曲"));
+            return 1;
+        }
+
+        reply(ctx, c(ChatFormatting.AQUA, "—— " + name + " (" + entries.size() + ") ——"));
         int index = 1;
 
         for (var entry : entries) {
             String entryArtist = entry.artist() == null ? "" : entry.artist();
             String entryTitle = entry.title() == null ? "" : entry.title();
-            String label = entryArtist.isBlank() ? entryTitle : entryArtist + " - " + entryTitle;
+            String label = entryArtist.isBlank()
+                    ? (entryTitle.isBlank() ? entry.url() : entryTitle)
+                    : entryArtist + " - " + entryTitle;
             reply(ctx, Component.literal("  " + index + ". " + label).withStyle(ChatFormatting.WHITE)
                     .append(Component.literal("  "))
-                    .append(clickable("[播放]", ChatFormatting.GREEN, "/music play " + entry.url(), "点击播放")));
+                    .append(clickable("[播放]", ChatFormatting.GREEN, "/music play " + entry.url(), "点击播放"))
+                    .append(Component.literal(" "))
+                    .append(clickable("[移除]", ChatFormatting.RED,
+                            "/music catalogue remove " + name + " " + index, "从目录移除")));
             index++;
         }
 
         return 1;
+    }
+
+    private static int catalogueCreate(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        String name = nameArgument(ctx);
+        boolean created = CatalogueStore.create(player.getUUID(), name);
+        reply(ctx, c(created ? ChatFormatting.GREEN : ChatFormatting.RED,
+                created ? "已创建目录：" + name : "目录已存在或名字不合法"));
+        return 1;
+    }
+
+    private static int catalogueDelete(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        String name = nameArgument(ctx);
+        boolean deleted = CatalogueStore.delete(player.getUUID(), name);
+        reply(ctx, c(deleted ? ChatFormatting.GREEN : ChatFormatting.RED,
+                deleted ? "已删除目录：" + name : "不能删除该目录（「我的喜欢」不可删）"));
+        return 1;
+    }
+
+    private static int catalogueAdd(CommandContext<CommandSourceStack> ctx) {
+        return collectCurrent(ctx, nameArgument(ctx));
+    }
+
+    private static int cataloguePlay(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        String name = nameArgument(ctx);
+        var entries = CatalogueStore.list(player.getUUID(), name);
+
+        if (entries.isEmpty()) {
+            error(ctx, "「" + name + "」没有歌曲");
+            return 1;
+        }
+
+        MusicManager.Session session = MusicManager.get().session(player);
+
+        for (var entry : entries) {
+            load(ctx, session, new Resolved(entry.url(),
+                    entry.title() == null ? "" : entry.title(),
+                    entry.artist() == null ? "" : entry.artist()), false);
+        }
+
+        reply(ctx, c(ChatFormatting.GREEN, "已开始播放「" + name + "」（" + entries.size() + " 首）"));
+        return 1;
+    }
+
+    private static int catalogueRemove(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        String name = StringArgumentType.getString(ctx, "name");
+        int index = IntegerArgumentType.getInteger(ctx, "index") - 1;
+        boolean removed = CatalogueStore.remove(player.getUUID(), name, index);
+        reply(ctx, c(removed ? ChatFormatting.GREEN : ChatFormatting.RED,
+                removed ? "已从「" + name + "」移除第 " + (index + 1) + " 首" : "序号无效或目录不存在"));
+        return 1;
+    }
+
+    private static String nameArgument(CommandContext<CommandSourceStack> ctx) {
+        try {
+            String name = StringArgumentType.getString(ctx, "name");
+            return name == null || name.isBlank() ? CatalogueStore.DEFAULT_LIST : name.trim();
+        } catch (IllegalArgumentException e) {
+            return CatalogueStore.DEFAULT_LIST;
+        }
     }
 
     private static int queue(CommandContext<CommandSourceStack> ctx) {

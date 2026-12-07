@@ -26,7 +26,7 @@
 - **循环**：顺序 / 单曲循环 / 列表循环
 - **Boss 栏**：显示歌名、作者、进度条，颜色 / 样式可配置
 - **歌词**：优先按酷狗曲目 ID 获取 LRC，其次按「歌名 + 作者」匹配网易云歌词，显示在 ActionBar，可配颜色 / 偏移
-- **收藏**：`/music collect` 收藏当前歌曲，`/music favourites` 查看并点击播放
+- **收藏歌单**：默认「我的喜欢」，可自建多个目录；`/music catalogue` 管理，支持整单播放
 - **Dialog 菜单**：`/music menu` 打开服务端下发的图形菜单（暂停 / 继续 / 跳过 / 停止 / 音量 / 收藏 / 队列 / 网页收听 / 刷新）
 - **管理员登录**：`/music login` 设置酷狗 / 网易云 Cookie（仅本次运行有效），解锁会员曲库
 - **自动建组**：玩家进服自动加入 `music.default-group` 语音组
@@ -56,8 +56,11 @@
 | `/music bassboost [0-200]` | 查看 / 设置低音增强 |
 | `/music loop [off \| one \| all]` | 查看 / 设置循环模式 |
 | `/music source [bilibili \| netease \| kugou \| youtube \| soundcloud \| all \| reset]` | 查看 / 切换自己的默认音源 |
-| `/music collect` / `/music like` | 收藏当前歌曲 |
-| `/music favourites`（别名 `/music catalogue list`） | 查看收藏 |
+| `/music collect` / `/music like` | 收藏当前歌曲到「我的喜欢」 |
+| `/music collect <链接或标识>` | 收藏指定歌曲 |
+| `/music favourites` | 查看「我的喜欢」 |
+| `/music catalogue` | 查看所有目录 |
+| `/music catalogue create/delete/play/add/list/remove ...` | 管理收藏目录（歌单） |
 | `/music listen` / `/music web` | 获取网页收听地址 |
 | `/music login <kugou \| kugouconcept \| netease> <cookie>` | 管理员：设置音源登录凭证 |
 | `/music menu` | 打开 Dialog 图形菜单 |
@@ -138,6 +141,23 @@ web:
 /music source soundcloud   # SoundCloud
 /music source all          # 全部音源
 /music source reset        # 恢复服务器默认
+```
+
+## 我的音乐（收藏目录）
+
+每位玩家默认有一个「我的喜欢」，还可以自建多个目录；数据保存在
+`config/simplevoicechatmusic/catalogue/<UUID>.json`，旧版单列表会自动迁移。
+
+```bash
+/music like                          # 收藏当前歌曲到「我的喜欢」
+/music collect <标识>                 # 收藏指定歌曲
+/music catalogue                     # 查看所有目录
+/music catalogue create 我的歌单       # 新建目录
+/music catalogue add 我的歌单          # 把当前歌曲加入该目录
+/music catalogue list 我的歌单         # 查看目录内容
+/music catalogue play 我的歌单         # 按顺序播放整个目录
+/music catalogue remove 我的歌单 2     # 移除第 2 首
+/music catalogue delete 我的歌单       # 删除目录（「我的喜欢」不可删）
 ```
 
 ## 网页收听
