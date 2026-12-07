@@ -31,6 +31,24 @@ public final class Lang {
               failed: "搜索失败：{reason}"
             queue:
               current: "当前：{track} | 队列：{count} 首"
+              empty: "队列为空"
+              entry: "{index}. {track}"
+              more: "… 还有 {count} 首"
+            now-playing:
+              nothing: "当前没有播放"
+              line: "正在播放：{track}"
+              info: "进度：{position} / {duration} · 音量：{volume}% · 低音：{bass} · 循环：{loop}"
+            volume:
+              current: "音量：{value}%"
+            bass:
+              current: "低音增强：{value}"
+            loop:
+              current: "循环模式：{mode}"
+            source:
+              current: "默认音源：{source}"
+              set: "默认音源已切换为：{source}"
+              reset: "已恢复服务器默认音源：{source}"
+              unknown: "未知音源：{input}"
             control:
               skipped: "已切歌"
               paused: "已暂停"
@@ -57,6 +75,24 @@ public final class Lang {
               failed: "Search failed: {reason}"
             queue:
               current: "Now: {track} | Queue: {count}"
+              empty: "Queue is empty"
+              entry: "{index}. {track}"
+              more: "… {count} more"
+            now-playing:
+              nothing: "Nothing is playing"
+              line: "Now playing: {track}"
+              info: "Position: {position} / {duration} · Volume: {volume}% · Bass: {bass} · Loop: {loop}"
+            volume:
+              current: "Volume: {value}%"
+            bass:
+              current: "Bass: {value}"
+            loop:
+              current: "Loop mode: {mode}"
+            source:
+              current: "Default source: {source}"
+              set: "Default source changed to: {source}"
+              reset: "Default source restored: {source}"
+              unknown: "Unknown source: {input}"
             control:
               skipped: "Skipped"
               paused: "Paused"
@@ -130,6 +166,43 @@ public final class Lang {
             text = raw(english, key);
         }
 
+        return apply(text, key, placeholders);
+    }
+
+    /**
+     * 玩家当前使用的语言代码。
+     */
+    public static String code(net.minecraft.server.level.ServerPlayer player) {
+        String explicit = normalize(PlayerPreferences.language(player.getUUID()));
+
+        if (explicit != null) {
+            return explicit;
+        }
+
+        if (ModConfig.useClientLocale()) {
+            String client = normalize(player.clientInformation().language());
+
+            if (client != null) {
+                return client;
+            }
+        }
+
+        return ModConfig.defaultLanguage();
+    }
+
+    public static String tr(net.minecraft.server.level.ServerPlayer player, String key,
+                            String... placeholders) {
+        java.util.Map<String, Object> map = code(player).equals("en_us") ? english : chinese;
+        String text = raw(map, key);
+
+        if (text == null) {
+            text = raw(chinese, key);
+        }
+
+        return apply(text, key, placeholders);
+    }
+
+    private static String apply(String text, String key, String... placeholders) {
         if (text == null) {
             return key;
         }
@@ -139,5 +212,23 @@ public final class Lang {
         }
 
         return text;
+    }
+
+    private static String normalize(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+
+        String value = raw.trim().toLowerCase(java.util.Locale.ROOT);
+
+        if (value.startsWith("zh")) {
+            return "zh_cn";
+        }
+
+        if (value.startsWith("en")) {
+            return "en_us";
+        }
+
+        return null;
     }
 }

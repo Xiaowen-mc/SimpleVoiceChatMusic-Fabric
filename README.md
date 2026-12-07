@@ -56,6 +56,7 @@
 | `/music bassboost [0-200]` | 查看 / 设置低音增强 |
 | `/music loop [off \| one \| all]` | 查看 / 设置循环模式 |
 | `/music source [bilibili \| netease \| kugou \| youtube \| soundcloud \| all \| reset]` | 查看 / 切换自己的默认音源 |
+| `/music lang [auto \| zh_cn \| en_us]` | 查看 / 切换提示语言（`auto` 跟随客户端） |
 | `/music collect` / `/music like` | 收藏当前歌曲到「我的喜欢」 |
 | `/music collect <链接或标识>` | 收藏指定歌曲 |
 | `/music favourites` | 查看「我的喜欢」 |
@@ -100,6 +101,10 @@ music:
   all-sources:
     youtube: true           # all 音源模式是否查 YouTube
     soundcloud: true        # all 音源模式是否查 SoundCloud
+
+language:
+  default: zh_cn            # 控制台 / 未匹配客户端语言时使用
+  use-client-locale: true   # 尽量按玩家客户端语言选择
 
 sources:
   kugou:
@@ -146,6 +151,11 @@ web:
 /music source all          # 全部音源
 /music source reset        # 恢复服务器默认
 ```
+
+## 语言
+
+`/music lang` 查看当前语言，`/music lang zh_cn` / `en_us` 手动切换，`/music lang auto` 跟随客户端。
+选择顺序：玩家设置 → 客户端语言（`language.use-client-locale: true` 时）→ `language.default`。
 
 ## 我的音乐（收藏目录）
 
@@ -237,6 +247,7 @@ gradle build
 ## 已知限制
 
 - Dialog 菜单需要客户端为 26.3（原版即可，不需要额外模组），低版本客户端只能使用命令；
+- 语言目前覆盖播放 / 队列 / 音量 / 低音 / 循环等主要提示，收藏、登录等旧提示仍在逐步迁移；
 - 音量 / 低音 / 循环按语音组共享，但队列仍属于发起播放的玩家（插件版是整组共享队列）；
 - 歌词是按曲目信息匹配的，纯音乐或冷门歌曲可能没有歌词。
 

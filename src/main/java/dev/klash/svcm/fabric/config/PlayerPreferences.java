@@ -63,8 +63,8 @@ public final class PlayerPreferences {
         }
     }
 
-    private record Pref(Source source, boolean hideLyrics, boolean hideProgress) {
-        static final Pref EMPTY = new Pref(null, false, false);
+    private record Pref(Source source, boolean hideLyrics, boolean hideProgress, String language) {
+        static final Pref EMPTY = new Pref(null, false, false, "");
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -97,7 +97,7 @@ public final class PlayerPreferences {
                 JsonElement value = entry.getValue();
 
                 if (value.isJsonPrimitive()) {
-                    CACHE.put(uuid, new Pref(Source.fromInput(value.getAsString()), false, false));
+                    CACHE.put(uuid, new Pref(Source.fromInput(value.getAsString()), false, false, ""));
                     continue;
                 }
 
@@ -109,7 +109,8 @@ public final class PlayerPreferences {
                 CACHE.put(uuid, new Pref(
                         Source.fromInput(stringOf(object, "source")),
                         boolOf(object, "hideLyrics"),
-                        boolOf(object, "hideProgress")));
+                        boolOf(object, "hideProgress"),
+                        stringOf(object, "language")));
             }
         } catch (Exception e) {
             SimpleVoiceChatMusicFabric.LOGGER.warn("Could not load player preferences: " + e.getMessage());
@@ -128,11 +129,11 @@ public final class PlayerPreferences {
     }
 
     public static void setSource(UUID uuid, Source source) {
-        update(uuid, pref -> new Pref(source, pref.hideLyrics(), pref.hideProgress()));
+        update(uuid, pref -> new Pref(source, pref.hideLyrics(), pref.hideProgress(), pref.language()));
     }
 
     public static void clearSource(UUID uuid) {
-        update(uuid, pref -> new Pref(null, pref.hideLyrics(), pref.hideProgress()));
+        update(uuid, pref -> new Pref(null, pref.hideLyrics(), pref.hideProgress(), pref.language()));
     }
 
     public static boolean hideLyrics(UUID uuid) {
@@ -141,7 +142,7 @@ public final class PlayerPreferences {
     }
 
     public static void setHideLyrics(UUID uuid, boolean hidden) {
-        update(uuid, pref -> new Pref(pref.source(), hidden, pref.hideProgress()));
+        update(uuid, pref -> new Pref(pref.source(), hidden, pref.hideProgress(), pref.language()));
     }
 
     public static boolean hideProgress(UUID uuid) {
@@ -150,7 +151,17 @@ public final class PlayerPreferences {
     }
 
     public static void setHideProgress(UUID uuid, boolean hidden) {
-        update(uuid, pref -> new Pref(pref.source(), pref.hideLyrics(), hidden));
+        update(uuid, pref -> new Pref(pref.source(), pref.hideLyrics(), hidden, pref.language()));
+    }
+
+    public static String language(UUID uuid) {
+        Pref pref = CACHE.get(uuid);
+        return pref == null ? "" : pref.language();
+    }
+
+    public static void setLanguage(UUID uuid, String language) {
+        update(uuid, pref -> new Pref(pref.source(), pref.hideLyrics(), pref.hideProgress(),
+                language == null ? "" : language));
     }
 
     private static void update(UUID uuid, java.util.function.UnaryOperator<Pref> operator) {
@@ -181,6 +192,11 @@ public final class PlayerPreferences {
 
                 object.addProperty("hideLyrics", pref.hideLyrics());
                 object.addProperty("hideProgress", pref.hideProgress());
+
+                if (!pref.language().isBlank()) {
+                    object.addProperty("language", pref.language());
+                }
+
                 root.add(uuid.toString(), object);
             });
 

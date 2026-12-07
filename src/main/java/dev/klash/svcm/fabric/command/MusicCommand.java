@@ -114,6 +114,16 @@ public final class MusicCommand {
                                     return builder.buildFuture();
                                 })
                                 .executes(MusicCommand::source)))
+                .then(Commands.literal("lang")
+                        .executes(MusicCommand::langInfo)
+                        .then(Commands.argument("code", StringArgumentType.word())
+                                .suggests((context, builder) -> {
+                                    builder.suggest("auto");
+                                    builder.suggest("zh_cn");
+                                    builder.suggest("en_us");
+                                    return builder.buildFuture();
+                                })
+                                .executes(MusicCommand::lang)))
                 .then(Commands.literal("listen").executes(MusicCommand::listen))
                 .then(Commands.literal("web").executes(MusicCommand::listen))
                 .then(Commands.literal("login")
@@ -594,20 +604,18 @@ public final class MusicCommand {
         AudioTrack track = session.player().getPlayingTrack();
 
         if (track == null) {
-            reply(ctx, c(ChatFormatting.GRAY, "当前没有播放"));
+            reply(ctx, c(ChatFormatting.GRAY, Lang.tr(player, "now-playing.nothing")));
             return 1;
         }
 
-        reply(ctx, c(ChatFormatting.AQUA, "正在播放：")
-                .append(c(ChatFormatting.WHITE, MusicManager.Session.label(track))));
-        reply(ctx, c(ChatFormatting.GRAY, "进度：")
-                .append(c(ChatFormatting.WHITE, fmt(track.getPosition()) + " / " + fmt(track.getDuration())))
-                .append(c(ChatFormatting.GRAY, " · 音量："))
-                .append(c(ChatFormatting.WHITE, session.volumePercent() + "%"))
-                .append(c(ChatFormatting.GRAY, " · 低音："))
-                .append(c(ChatFormatting.WHITE, formatBass(session.bassboost())))
-                .append(c(ChatFormatting.GRAY, " · 循环："))
-                .append(c(ChatFormatting.WHITE, session.loop().name().toLowerCase(java.util.Locale.ROOT))));
+        reply(ctx, c(ChatFormatting.AQUA, Lang.tr(player, "now-playing.line",
+                "track", MusicManager.Session.label(track))));
+        reply(ctx, c(ChatFormatting.GRAY, Lang.tr(player, "now-playing.info",
+                "position", fmt(track.getPosition()),
+                "duration", fmt(track.getDuration()),
+                "volume", String.valueOf(session.volumePercent()),
+                "bass", formatBass(session.bassboost()),
+                "loop", session.loop().name().toLowerCase(java.util.Locale.ROOT))));
         return 1;
     }
 
@@ -619,8 +627,7 @@ public final class MusicCommand {
         }
 
         float value = MusicManager.get().session(player).bassboost();
-        reply(ctx, c(ChatFormatting.AQUA, "低音增强：")
-                .append(c(ChatFormatting.WHITE, formatBass(value)))
+        reply(ctx, c(ChatFormatting.AQUA, Lang.tr(player, "bass.current", "value", formatBass(value)))
                 .append(c(ChatFormatting.GRAY, "（/music bassboost <0-200>）")));
         return 1;
     }
@@ -634,7 +641,7 @@ public final class MusicCommand {
 
         float value = com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "value");
         MusicManager.get().session(player).setBassBoost(value);
-        reply(ctx, c(ChatFormatting.GREEN, "低音增强：" + formatBass(value)));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr(player, "bass.current", "value", formatBass(value))));
         return 1;
     }
 
@@ -646,8 +653,8 @@ public final class MusicCommand {
         }
 
         MusicManager.LoopMode mode = MusicManager.get().session(player).loop();
-        reply(ctx, c(ChatFormatting.AQUA, "循环模式：")
-                .append(c(ChatFormatting.WHITE, mode.name().toLowerCase(java.util.Locale.ROOT)))
+        reply(ctx, c(ChatFormatting.AQUA, Lang.tr(player, "loop.current",
+                        "mode", mode.name().toLowerCase(java.util.Locale.ROOT)))
                 .append(c(ChatFormatting.GRAY, "（/music loop off|one|all）")));
         return 1;
     }
@@ -760,6 +767,49 @@ public final class MusicCommand {
     private static String fmt(long ms) {
         long seconds = Math.max(0, ms / 1000);
         return String.format("%d:%02d", seconds / 60, seconds % 60);
+    }
+
+    private static int langInfo(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        String code = Lang.code(player);
+        String explicit = dev.klash.svcm.fabric.config.PlayerPreferences.language(player.getUUID());
+        reply(ctx, c(ChatFormatting.AQUA, "当前语言：")
+                .append(c(ChatFormatting.WHITE, code))
+                .append(c(ChatFormatting.GRAY, explicit.isBlank()
+                        ? "（auto：跟随客户端）" : "（已手动设置）")));
+        return 1;
+    }
+
+    private static int lang(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        String input = StringArgumentType.getString(ctx, "code").trim().toLowerCase(java.util.Locale.ROOT);
+
+        if (input.equals("auto") || input.equals("reset")) {
+            dev.klash.svcm.fabric.config.PlayerPreferences.setLanguage(player.getUUID(), "");
+            reply(ctx, c(ChatFormatting.GREEN, "语言已设为自动（跟随客户端）"));
+            return 1;
+        }
+
+        String code = input.startsWith("zh") ? "zh_cn" : input.startsWith("en") ? "en_us" : null;
+
+        if (code == null) {
+            error(ctx, "可用语言：auto / zh_cn / en_us");
+            return 1;
+        }
+
+        dev.klash.svcm.fabric.config.PlayerPreferences.setLanguage(player.getUUID(), code);
+        reply(ctx, c(ChatFormatting.GREEN, "语言已切换为：" + code));
+        return 1;
     }
 
     private static int listen(CommandContext<CommandSourceStack> ctx) {
@@ -1301,8 +1351,8 @@ public final class MusicCommand {
         }
 
         long current = MusicManager.get().session(player).volumePercent();
-        reply(ctx, c(ChatFormatting.AQUA, "音量：")
-                .append(c(ChatFormatting.WHITE, current + "%"))
+        reply(ctx, c(ChatFormatting.AQUA, Lang.tr(player, "volume.current",
+                        "value", String.valueOf(current)))
                 .append(c(ChatFormatting.GRAY, "（/music volume <0-100> 或 up / down）")));
         return 1;
     }
@@ -1317,7 +1367,7 @@ public final class MusicCommand {
         MusicManager.Session session = MusicManager.get().session(player);
         long value = Math.max(0, Math.min(100, session.volumePercent() + delta));
         session.volume(value);
-        reply(ctx, c(ChatFormatting.GREEN, "音量：" + value + "%"));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr(player, "volume.current", "value", String.valueOf(value))));
         return 1;
     }
 
@@ -1330,7 +1380,7 @@ public final class MusicCommand {
 
         int value = IntegerArgumentType.getInteger(ctx, "value");
         MusicManager.get().session(player).volume(value);
-        reply(ctx, c(ChatFormatting.GREEN, Lang.tr("control.volume", "value", String.valueOf(value))));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr(player, "control.volume", "value", String.valueOf(value))));
         return 1;
     }
 
@@ -1342,7 +1392,8 @@ public final class MusicCommand {
         }
 
         MusicManager.get().session(player).loop(mode);
-        reply(ctx, c(ChatFormatting.GREEN, Lang.tr("control.loop", "mode", mode.name().toLowerCase())));
+        reply(ctx, c(ChatFormatting.GREEN, Lang.tr(player, "control.loop",
+                "mode", mode.name().toLowerCase())));
         return 1;
     }
 

@@ -29,6 +29,10 @@ public final class ModConfig {
                 youtube: true
                 soundcloud: true
 
+            language:
+              default: zh_cn
+              use-client-locale: true
+
             sources:
               kugou:
                 cookie: ""
@@ -154,8 +158,19 @@ public final class ModConfig {
         return false;
     }
 
-    public static String defaultGroup() {
-        Object value = get("music.default-group");
+    public static String defaultLanguage() {
+        Object value = get("language.default");
+        String code = value == null ? "zh_cn" : String.valueOf(value).trim().toLowerCase();
+
+        return code.equals("en_us") ? "en_us" : "zh_cn";
+    }
+
+    public static boolean useClientLocale() {
+        Object value = get("language.use-client-locale");
+        return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static String defaultGroup() {        Object value = get("music.default-group");
         return value == null ? "音乐" : String.valueOf(value).trim();
     }
 
