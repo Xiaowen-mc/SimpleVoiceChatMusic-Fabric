@@ -69,7 +69,7 @@
 | `/music login <平台> status` / `logout` | 管理员：查看 / 退出某个平台 |
 | `/music login <平台> cookie <值>` | 管理员：用浏览器 Cookie 登录 |
 | `/music login logout` | 管理员：退出全部平台 |
-| `/music menu` | 打开图形菜单（客户端模组 → GUI，原版 → Dialog：暂停/继续/跳过/停止/音量/低音/循环/音源/收藏/队列/网页/刷新） |
+| `/music menu` | 打开图形菜单（客户端模组 → GUI；原版 → Dialog：主界面 / 队列 / 音量 / 我的音乐 / 设置 / 高级） |
 | `/music kill` | 管理员：重置播放器（连续执行两次确认） |
 | `/music register` | 管理员：检查语音服务是否就绪 |
 

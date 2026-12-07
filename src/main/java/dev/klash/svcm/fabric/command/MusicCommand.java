@@ -171,7 +171,20 @@ public final class MusicCommand {
                                 .then(Commands.argument("name", StringArgumentType.word())
                                         .then(Commands.argument("index", IntegerArgumentType.integer(1, 10000))
                                                 .executes(MusicCommand::catalogueRemove)))))
-                .then(Commands.literal("menu").executes(MusicCommand::menu))
+                .then(Commands.literal("menu-search")
+                        .then(Commands.argument("query", StringArgumentType.greedyString())
+                                .executes(MusicCommand::search)))
+                .then(Commands.literal("menu")
+                        .executes(MusicCommand::menu)
+                        .then(Commands.literal("main").executes(ctx -> menuPage(ctx, "main")))
+                        .then(Commands.literal("queue").executes(ctx -> menuPage(ctx, "queue")))
+                        .then(Commands.literal("volume").executes(ctx -> menuPage(ctx, "volume")))
+                        .then(Commands.literal("library").executes(ctx -> menuPage(ctx, "library")))
+                        .then(Commands.literal("settings").executes(ctx -> menuPage(ctx, "settings")))
+                        .then(Commands.literal("advanced").executes(ctx -> menuPage(ctx, "advanced")))
+                        .then(Commands.literal("catalogue")
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(MusicCommand::menuCatalogue))))
                 .then(Commands.literal("kill").executes(MusicCommand::kill))
                 .then(Commands.literal("register").executes(MusicCommand::registerService));
     }
@@ -877,6 +890,38 @@ public final class MusicCommand {
                     : Lang.tr(player, "web.localhost-hint")));
         }
 
+        return 1;
+    }
+
+    private static int menuPage(CommandContext<CommandSourceStack> ctx, String page) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            error(ctx, Lang.tr("login.player-only"));
+            return 0;
+        }
+
+        switch (page) {
+            case "queue" -> dev.klash.svcm.fabric.ui.MusicMenu.openQueue(player);
+            case "volume" -> dev.klash.svcm.fabric.ui.MusicMenu.openVolume(player);
+            case "library" -> dev.klash.svcm.fabric.ui.MusicMenu.openLibrary(player);
+            case "settings" -> dev.klash.svcm.fabric.ui.MusicMenu.openSettings(player);
+            case "advanced" -> dev.klash.svcm.fabric.ui.MusicMenu.openAdvanced(player);
+            default -> dev.klash.svcm.fabric.ui.MusicMenu.openMain(player);
+        }
+
+        return 1;
+    }
+
+    private static int menuCatalogue(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        dev.klash.svcm.fabric.ui.MusicMenu.openCatalogue(player,
+                StringArgumentType.getString(ctx, "name"));
         return 1;
     }
 
