@@ -44,15 +44,30 @@ public final class MusicCommand {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("music")
+        dispatcher.register(build("music"));
+        dispatcher.register(build("svcmusic"));
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> build(String name) {
+        return Commands.literal(name)
                 .then(Commands.literal("play")
                         .then(Commands.argument("query", StringArgumentType.greedyString())
+                                .suggests((context, builder) -> {
+                                    builder.suggest("https://");
+                                    builder.suggest("bilibili://");
+                                    builder.suggest("netease:");
+                                    builder.suggest("kugou:");
+                                    builder.suggest("ytsearch:");
+                                    builder.suggest("scsearch:");
+                                    return builder.buildFuture();
+                                })
                                 .executes(MusicCommand::play)))
                 .then(Commands.literal("search")
                         .then(Commands.argument("query", StringArgumentType.greedyString())
                                 .executes(MusicCommand::search)))
                 .then(Commands.literal("queue").executes(MusicCommand::queue))
-                .then(Commands.literal("now-playing").executes(MusicCommand::queue))
+                .then(Commands.literal("now-playing").executes(MusicCommand::nowPlaying))
+                .then(Commands.literal("playing").executes(MusicCommand::nowPlaying))
                 .then(Commands.literal("skip").executes(MusicCommand::skip))
                 .then(Commands.literal("pause").executes(ctx -> pause(ctx, true)))
                 .then(Commands.literal("resume").executes(ctx -> pause(ctx, false)))
@@ -62,21 +77,54 @@ public final class MusicCommand {
                         .then(Commands.literal("up").executes(ctx -> volumeDelta(ctx, 10)))
                         .then(Commands.literal("down").executes(ctx -> volumeDelta(ctx, -10)))
                         .then(Commands.argument("value", IntegerArgumentType.integer(0, 100))
+                                .suggests((context, builder) -> {
+                                    for (String value : List.of("0", "10", "25", "50", "75", "100")) {
+                                        builder.suggest(value);
+                                    }
+                                    return builder.buildFuture();
+                                })
                                 .executes(MusicCommand::volume)))
+                .then(Commands.literal("bassboost")
+                        .executes(MusicCommand::bassboostInfo)
+                        .then(Commands.argument("value",
+                                        com.mojang.brigadier.arguments.FloatArgumentType.floatArg(0f, 200f))
+                                .suggests((context, builder) -> {
+                                    for (String value : List.of("0", "50", "100", "150", "200")) {
+                                        builder.suggest(value);
+                                    }
+                                    return builder.buildFuture();
+                                })
+                                .executes(MusicCommand::bassboost)))
                 .then(Commands.literal("loop")
+                        .executes(MusicCommand::loopInfo)
                         .then(Commands.literal("off").executes(ctx -> loop(ctx, MusicManager.LoopMode.OFF)))
                         .then(Commands.literal("one").executes(ctx -> loop(ctx, MusicManager.LoopMode.ONE)))
                         .then(Commands.literal("all").executes(ctx -> loop(ctx, MusicManager.LoopMode.ALL))))
+                .then(Commands.literal("source")
+                        .executes(MusicCommand::sourceInfo)
+                        .then(Commands.argument("source", StringArgumentType.word())
+                                .suggests((context, builder) -> {
+                                    for (var source : dev.klash.svcm.fabric.config.PlayerPreferences.Source.values()) {
+                                        builder.suggest(source.id());
+                                    }
+                                    builder.suggest("reset");
+                                    return builder.buildFuture();
+                                })
+                                .executes(MusicCommand::source)))
                 .then(Commands.literal("listen").executes(MusicCommand::listen))
+                .then(Commands.literal("web").executes(MusicCommand::listen))
                 .then(Commands.literal("login")
                         .then(Commands.argument("source", StringArgumentType.word())
                                 .then(Commands.argument("cookie", StringArgumentType.greedyString())
                                         .executes(MusicCommand::login))))
                 .then(Commands.literal("collect").executes(MusicCommand::collect))
+                .then(Commands.literal("like").executes(MusicCommand::collect))
                 .then(Commands.literal("favourites").executes(MusicCommand::favourites))
                 .then(Commands.literal("catalogue")
                         .then(Commands.literal("list").executes(MusicCommand::favourites)))
-                .then(Commands.literal("menu").executes(MusicCommand::menu)));
+                .then(Commands.literal("menu").executes(MusicCommand::menu))
+                .then(Commands.literal("kill").executes(MusicCommand::kill))
+                .then(Commands.literal("register").executes(MusicCommand::registerService));
     }
 
     private static void reply(CommandContext<CommandSourceStack> ctx, Component component) {
@@ -101,10 +149,13 @@ public final class MusicCommand {
         Thread worker = new Thread(() -> {
             try {
                 Resolved resolved;
+                String lower = query.toLowerCase(java.util.Locale.ROOT);
 
                 if (query.startsWith("netease://")) {
                     String url = NetEaseApi.songUrl(Long.parseLong(query.substring("netease://".length())));
                     resolved = url == null || url.isBlank() ? null : new Resolved(url, "", "");
+                } else if (lower.startsWith("netease:")) {
+                    resolved = resolveNetEase(query.substring("netease:".length()).trim());
                 } else if (query.startsWith("kugou://") || query.startsWith("kugouconcept://")) {
                     String url = KugouApi.songUrl(query);
                     var meta = KugouApi.metaFor(query);
@@ -115,14 +166,32 @@ public final class MusicCommand {
 
                     resolved = url == null || url.isBlank() ? null
                             : new Resolved(url, meta == null ? "" : meta.title(), meta == null ? "" : meta.artist());
+                } else if (lower.startsWith("kugouconcept:")) {
+                    resolved = resolveKugou(query.substring("kugouconcept:".length()).trim(),
+                            KugouApi.Platform.CONCEPT);
+                } else if (lower.startsWith("kugou:")) {
+                    resolved = resolveKugou(query.substring("kugou:".length()).trim(),
+                            KugouApi.Platform.STANDARD);
+                } else if (lower.startsWith("bilibili://")) {
+                    var audio = BilibiliApi.resolveFromInput(query);
+                    resolved = audio == null ? null : new Resolved(audio.url(), audio.title(), audio.author());
+                } else if (lower.startsWith("bilibili:")) {
+                    resolved = resolveBilibiliInput(query.substring("bilibili:".length()).trim());
+                } else if (lower.startsWith("ytsearch:") || lower.startsWith("scsearch:")) {
+                    resolved = new Resolved(query, "", "");
                 } else if (query.contains("bilibili.com") || query.contains("b23.tv")
                         || query.startsWith("BV") || query.startsWith("av")) {
                     var audio = BilibiliApi.resolveFromInput(query);
                     resolved = audio == null ? null : new Resolved(audio.url(), audio.title(), audio.author());
+                } else if (lower.contains("youtube.com") || lower.contains("youtu.be")
+                        || lower.contains("soundcloud.com")) {
+                    // 交给 lavaplayer 的 YouTube / SoundCloud 音源处理
+                    resolved = new Resolved(query, "", "");
                 } else if (query.startsWith("http://") || query.startsWith("https://")) {
                     resolved = new Resolved(query, "", "");
                 } else {
-                    resolved = resolveByQuery(query, dev.klash.svcm.fabric.config.ModConfig.defaultSource());
+                    resolved = resolveByQuery(query,
+                            dev.klash.svcm.fabric.config.PlayerPreferences.sourceFor(player.getUUID()));
                 }
 
                 if (resolved == null) {
@@ -149,15 +218,15 @@ public final class MusicCommand {
     }
 
     /**
-     * 按配置的音源顺序（all / kugou / netease / bilibili）把关键词解析成可播放直链。
+     * 按玩家选择的音源把关键词解析成可播放目标。
      */
-    private static Resolved resolveByQuery(String query, String mode) {
-        String normalized = mode == null || mode.isBlank() ? "all" : mode;
-        boolean all = "all".equals(normalized);
+    private static Resolved resolveByQuery(String query,
+                                           dev.klash.svcm.fabric.config.PlayerPreferences.Source source) {
+        boolean all = source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.ALL;
 
-        if (all || "kugou".equals(normalized)) {
+        if (all || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.KUGOU) {
             try {
-                Resolved resolved = resolveKugou(query);
+                Resolved resolved = resolveKugou(query, KugouApi.Platform.STANDARD);
 
                 if (resolved != null) {
                     return resolved;
@@ -166,7 +235,18 @@ public final class MusicCommand {
             }
         }
 
-        if (all || "netease".equals(normalized)) {
+        if (all || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.KUGOU_CONCEPT) {
+            try {
+                Resolved resolved = resolveKugou(query, KugouApi.Platform.CONCEPT);
+
+                if (resolved != null) {
+                    return resolved;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (all || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.NETEASE) {
             try {
                 Resolved resolved = resolveNetEase(query);
 
@@ -177,20 +257,42 @@ public final class MusicCommand {
             }
         }
 
-        if (all || "bilibili".equals(normalized)) {
+        if (all || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.BILIBILI) {
             try {
-                return resolveBilibili(query);
+                Resolved resolved = resolveBilibili(query);
+
+                if (resolved != null) {
+                    return resolved;
+                }
             } catch (Exception ignored) {
+            }
+        }
+
+        if (source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.YOUTUBE) {
+            return new Resolved("ytsearch:" + query, "", "");
+        }
+
+        if (source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.SOUNDCLOUD) {
+            return new Resolved("scsearch:" + query, "", "");
+        }
+
+        if (all) {
+            if (dev.klash.svcm.fabric.config.ModConfig.allSourcesYoutube()) {
+                return new Resolved("ytsearch:" + query, "", "");
+            }
+
+            if (dev.klash.svcm.fabric.config.ModConfig.allSourcesSoundcloud()) {
+                return new Resolved("scsearch:" + query, "", "");
             }
         }
 
         return null;
     }
 
-    private static Resolved resolveKugou(String query) throws Exception {
-        boolean loggedIn = !KugouApi.cookie(KugouApi.Platform.STANDARD).isBlank();
+    private static Resolved resolveKugou(String query, KugouApi.Platform platform) throws Exception {
+        boolean loggedIn = !KugouApi.cookie(platform).isBlank();
 
-        for (var song : KugouApi.search(query, 8, 1)) {
+        for (var song : KugouApi.search(query, 8, 1, platform)) {
             if (song.vip() && !loggedIn) {
                 continue;
             }
@@ -301,73 +403,317 @@ public final class MusicCommand {
     }
 
     private static int search(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
         String query = StringArgumentType.getString(ctx, "query");
         reply(ctx, c(ChatFormatting.GRAY, Lang.tr("search.searching", "query", query)));
 
-        int limit = dev.klash.svcm.fabric.config.ModConfig.perSourceLimit();
-        String mode = dev.klash.svcm.fabric.config.ModConfig.defaultSource();
-        boolean all = mode.equals("all");
+        int limit = dev.klash.svcm.fabric.config.ModConfig.maxSearchResults();
+        var source = player == null ? dev.klash.svcm.fabric.config.PlayerPreferences.Source.ALL
+                : dev.klash.svcm.fabric.config.PlayerPreferences.sourceFor(player.getUUID());
+        boolean all = source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.ALL;
 
         Thread worker = new Thread(() -> {
-            try {
-                if (all || mode.equals("bilibili")) {
-                reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "B站")));
+            if (all || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.BILIBILI) {
+                try {
+                    reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "B站")));
 
-                for (var video : BilibiliApi.search(query, limit)) {
-                    var line = Component.literal("  " + video.title())
-                            .withStyle(ChatFormatting.WHITE)
-                            .append(Component.literal(" / " + video.author()).withStyle(ChatFormatting.GRAY))
-                            .append(Component.literal("  "))
-                            .append(clickable("[播放]", ChatFormatting.GREEN,
-                                    "/music play https://www.bilibili.com/video/" + video.bvid(),
-                                    "点击播放"));
-                    reply(ctx, line);
+                    for (var video : BilibiliApi.search(query, limit)) {
+                        var line = Component.literal("  " + video.title())
+                                .withStyle(ChatFormatting.WHITE)
+                                .append(Component.literal(" / " + video.author()).withStyle(ChatFormatting.GRAY))
+                                .append(Component.literal("  "))
+                                .append(clickable("[播放]", ChatFormatting.GREEN,
+                                        "/music play https://www.bilibili.com/video/" + video.bvid(),
+                                        "点击播放"));
+                        reply(ctx, line);
+                    }
+                } catch (Exception e) {
+                    error(ctx, Lang.tr("search.failed", "reason", "B站: " + e.getMessage()));
                 }
-                }
-            } catch (Exception e) {
-                error(ctx, Lang.tr("search.failed", "reason", "B站: " + e.getMessage()));
             }
 
-            try {
-                if (all || mode.equals("kugou")) {
-                reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "酷狗")));
+            if (all || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.KUGOU
+                    || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.KUGOU_CONCEPT) {
+                KugouApi.Platform platform = source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.KUGOU_CONCEPT
+                        ? KugouApi.Platform.CONCEPT : KugouApi.Platform.STANDARD;
 
-                for (var song : KugouApi.search(query, limit, 1)) {
-                    var line = Component.literal("  " + song.displayName())
-                            .withStyle(song.vip() ? ChatFormatting.GOLD : ChatFormatting.WHITE)
-                            .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD))
-                            .append(Component.literal("  "))
-                            .append(clickable("[播放]", ChatFormatting.GREEN,
-                                    "/music play " + song.identifier(), "点击播放"));
-                    reply(ctx, line);
+                try {
+                    reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source",
+                            platform == KugouApi.Platform.CONCEPT ? "酷狗概念版" : "酷狗")));
+
+                    for (var song : KugouApi.search(query, limit, 1, platform)) {
+                        var line = Component.literal("  " + song.displayName())
+                                .withStyle(song.vip() ? ChatFormatting.GOLD : ChatFormatting.WHITE)
+                                .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD))
+                                .append(Component.literal("  "))
+                                .append(clickable("[播放]", ChatFormatting.GREEN,
+                                        "/music play " + song.identifier(), "点击播放"));
+                        reply(ctx, line);
+                    }
+                } catch (Exception e) {
+                    error(ctx, Lang.tr("search.failed", "reason", "酷狗: " + e.getMessage()));
                 }
-                }
-            } catch (Exception e) {
-                error(ctx, Lang.tr("search.failed", "reason", "酷狗: " + e.getMessage()));
             }
 
-            try {
-                if (all || mode.equals("netease")) {
-                reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "网易云")));
+            if (all || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.NETEASE) {
+                try {
+                    reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", "网易云")));
 
-                for (var song : NetEaseApi.search(query, limit)) {
-                    var line = Component.literal("  " + song.artist() + " - " + song.title())
-                            .withStyle(ChatFormatting.WHITE)
-                            .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD))
-                            .append(Component.literal("  "))
-                            .append(clickable("[播放]", ChatFormatting.GREEN,
-                                    "/music play netease://" + song.id(), "点击播放"));
-                    reply(ctx, line);
+                    for (var song : NetEaseApi.search(query, limit)) {
+                        var line = Component.literal("  " + song.artist() + " - " + song.title())
+                                .withStyle(ChatFormatting.WHITE)
+                                .append(Component.literal(song.vip() ? " [VIP]" : "").withStyle(ChatFormatting.GOLD))
+                                .append(Component.literal("  "))
+                                .append(clickable("[播放]", ChatFormatting.GREEN,
+                                        "/music play netease://" + song.id(), "点击播放"));
+                        reply(ctx, line);
+                    }
+                } catch (Exception e) {
+                    error(ctx, Lang.tr("search.failed", "reason", "网易云: " + e.getMessage()));
                 }
-                }
-            } catch (Exception e) {
-                error(ctx, Lang.tr("search.failed", "reason", "网易云: " + e.getMessage()));
+            }
+
+            if ((all && dev.klash.svcm.fabric.config.ModConfig.allSourcesYoutube())
+                    || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.YOUTUBE) {
+                lavaSearch(ctx, "ytsearch:", query, limit, "YouTube");
+            }
+
+            if ((all && dev.klash.svcm.fabric.config.ModConfig.allSourcesSoundcloud())
+                    || source == dev.klash.svcm.fabric.config.PlayerPreferences.Source.SOUNDCLOUD) {
+                lavaSearch(ctx, "scsearch:", query, limit, "SoundCloud");
             }
         }, "svcm-search");
         worker.setDaemon(true);
         worker.start();
 
         return 1;
+    }
+
+    /**
+     * 用 lavaplayer 的搜索音源（YouTube / SoundCloud）列出结果。
+     */
+    private static void lavaSearch(CommandContext<CommandSourceStack> ctx, String prefix,
+                                   String query, int limit, String label) {
+        try {
+            com.sedmelluq.discord.lavaplayer.track.AudioItem item =
+                    MusicManager.get().playerManager().loadItemSync(prefix + query);
+            List<AudioTrack> tracks;
+
+            if (item instanceof AudioPlaylist playlist) {
+                tracks = playlist.getTracks();
+            } else if (item instanceof AudioTrack track) {
+                tracks = List.of(track);
+            } else {
+                return;
+            }
+
+            reply(ctx, c(ChatFormatting.AQUA, Lang.tr("search.header", "source", label)));
+
+            for (int i = 0; i < Math.min(limit, tracks.size()); i++) {
+                AudioTrack track = tracks.get(i);
+                String title = track.getInfo().title == null || track.getInfo().title.isBlank()
+                        ? track.getInfo().uri : track.getInfo().title;
+                String author = track.getInfo().author == null ? "" : track.getInfo().author;
+                String uri = track.getInfo().uri;
+                var line = Component.literal("  " + (author.isBlank() ? title : author + " - " + title))
+                        .withStyle(ChatFormatting.WHITE)
+                        .append(Component.literal("  "))
+                        .append(clickable("[播放]", ChatFormatting.GREEN, "/music play " + uri, "点击播放"));
+                reply(ctx, line);
+            }
+        } catch (Exception e) {
+            error(ctx, Lang.tr("search.failed", "reason", label + ": " + e.getMessage()));
+        }
+    }
+
+    private static Resolved resolveBilibiliInput(String value) throws Exception {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
+        String input = value.startsWith("http://") || value.startsWith("https://")
+                ? value : "bilibili://" + value;
+        var audio = BilibiliApi.resolveFromInput(input);
+        return audio == null ? null : new Resolved(audio.url(), audio.title(), audio.author());
+    }
+
+    private static int nowPlaying(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        MusicManager.Session session = MusicManager.get().session(player);
+        AudioTrack track = session.player().getPlayingTrack();
+
+        if (track == null) {
+            reply(ctx, c(ChatFormatting.GRAY, "当前没有播放"));
+            return 1;
+        }
+
+        reply(ctx, c(ChatFormatting.AQUA, "正在播放：")
+                .append(c(ChatFormatting.WHITE, MusicManager.Session.label(track))));
+        reply(ctx, c(ChatFormatting.GRAY, "进度：")
+                .append(c(ChatFormatting.WHITE, fmt(track.getPosition()) + " / " + fmt(track.getDuration())))
+                .append(c(ChatFormatting.GRAY, " · 音量："))
+                .append(c(ChatFormatting.WHITE, session.volumePercent() + "%"))
+                .append(c(ChatFormatting.GRAY, " · 低音："))
+                .append(c(ChatFormatting.WHITE, formatBass(session.bassboost())))
+                .append(c(ChatFormatting.GRAY, " · 循环："))
+                .append(c(ChatFormatting.WHITE, session.loop().name().toLowerCase(java.util.Locale.ROOT))));
+        return 1;
+    }
+
+    private static int bassboostInfo(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        float value = MusicManager.get().session(player).bassboost();
+        reply(ctx, c(ChatFormatting.AQUA, "低音增强：")
+                .append(c(ChatFormatting.WHITE, formatBass(value)))
+                .append(c(ChatFormatting.GRAY, "（/music bassboost <0-200>）")));
+        return 1;
+    }
+
+    private static int bassboost(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        float value = com.mojang.brigadier.arguments.FloatArgumentType.getFloat(ctx, "value");
+        MusicManager.get().session(player).setBassBoost(value);
+        reply(ctx, c(ChatFormatting.GREEN, "低音增强：" + formatBass(value)));
+        return 1;
+    }
+
+    private static int loopInfo(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        MusicManager.LoopMode mode = MusicManager.get().session(player).loop();
+        reply(ctx, c(ChatFormatting.AQUA, "循环模式：")
+                .append(c(ChatFormatting.WHITE, mode.name().toLowerCase(java.util.Locale.ROOT)))
+                .append(c(ChatFormatting.GRAY, "（/music loop off|one|all）")));
+        return 1;
+    }
+
+    private static int sourceInfo(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        var current = dev.klash.svcm.fabric.config.PlayerPreferences.sourceFor(player.getUUID());
+        reply(ctx, c(ChatFormatting.AQUA, "默认音源：")
+                .append(c(ChatFormatting.WHITE, current.label())));
+        reply(ctx, c(ChatFormatting.GRAY, "可选："));
+
+        for (var source : dev.klash.svcm.fabric.config.PlayerPreferences.Source.values()) {
+            String command = "/music source " + source.id();
+            reply(ctx, Component.literal("  " + source.label()).withStyle(ChatFormatting.WHITE)
+                    .append(Component.literal("  "))
+                    .append(clickable("[切换]", ChatFormatting.GREEN, command, "点击切换音源")));
+        }
+
+        reply(ctx, c(ChatFormatting.GRAY, "  /music source reset  恢复服务器默认"));
+        return 1;
+    }
+
+    private static int source(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        String input = StringArgumentType.getString(ctx, "source");
+
+        if (input.equalsIgnoreCase("reset") || input.equalsIgnoreCase("auto")
+                || input.equals("默认")) {
+            dev.klash.svcm.fabric.config.PlayerPreferences.clearSource(player.getUUID());
+            reply(ctx, c(ChatFormatting.GREEN, "已恢复服务器默认音源："
+                    + dev.klash.svcm.fabric.config.PlayerPreferences.sourceFor(player.getUUID()).label()));
+            return 1;
+        }
+
+        var source = dev.klash.svcm.fabric.config.PlayerPreferences.Source.fromInput(input);
+
+        if (source == null) {
+            error(ctx, "未知音源：" + input);
+            return 1;
+        }
+
+        dev.klash.svcm.fabric.config.PlayerPreferences.setSource(player.getUUID(), source);
+        reply(ctx, c(ChatFormatting.GREEN, "默认音源已切换为：" + source.label()));
+        return 1;
+    }
+
+    private static final java.util.Set<java.util.UUID> KILL_WARNED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static int kill(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+
+        if (player == null) {
+            return 0;
+        }
+
+        if (!isAdmin(ctx, player)) {
+            error(ctx, "你没有权限重置播放器");
+            return 0;
+        }
+
+        if (KILL_WARNED.add(player.getUUID())) {
+            reply(ctx, c(ChatFormatting.YELLOW, "再次执行 /music kill 确认重置播放器"));
+            return 1;
+        }
+
+        KILL_WARNED.remove(player.getUUID());
+        MusicManager.get().session(player).reset();
+        reply(ctx, c(ChatFormatting.GREEN, "播放器已重置"));
+        return 1;
+    }
+
+    private static int registerService(CommandContext<CommandSourceStack> ctx) {
+        var api = dev.klash.svcm.fabric.voice.SvcmVoicePlugin.api();
+
+        if (api == null) {
+            error(ctx, "语音服务还没就绪，请确认 Simple Voice Chat 已加载");
+            return 0;
+        }
+
+        reply(ctx, c(ChatFormatting.GREEN, "语音服务已就绪"));
+        return 1;
+    }
+
+    private static boolean isAdmin(CommandContext<CommandSourceStack> ctx, ServerPlayer player) {
+        return dev.klash.svcm.fabric.config.ModConfig.isAdmin(
+                player.getUUID(), player.getName().getString())
+                || ctx.getSource().permissions().hasPermission(
+                        net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
+    }
+
+    private static String formatBass(float value) {
+        if (Math.abs(value - Math.round(value)) < 0.001f) {
+            return Integer.toString(Math.round(value));
+        }
+
+        return String.format(java.util.Locale.ROOT, "%.1f", value);
+    }
+
+    private static String fmt(long ms) {
+        long seconds = Math.max(0, ms / 1000);
+        return String.format("%d:%02d", seconds / 60, seconds % 60);
     }
 
     private static int listen(CommandContext<CommandSourceStack> ctx) {

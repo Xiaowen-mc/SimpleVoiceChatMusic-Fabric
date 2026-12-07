@@ -1,10 +1,13 @@
 package dev.klash.svcm.fabric.audio;
 
+import com.sedmelluq.discord.lavaplayer.filter.equalizer.EqualizerFactory;
 import com.sedmelluq.discord.lavaplayer.format.StandardAudioDataFormats;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
 import com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager;
 import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter;
+import com.sedmelluq.discord.lavaplayer.source.AudioSourceManager;
+import com.sedmelluq.discord.lavaplayer.source.AudioSourceManagers;
 import com.sedmelluq.discord.lavaplayer.source.http.HttpAudioSourceManager;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
@@ -16,14 +19,19 @@ import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import de.maxhenkel.voicechat.api.opus.OpusEncoder;
 import dev.klash.svcm.fabric.SimpleVoiceChatMusicFabric;
 import dev.klash.svcm.fabric.config.ModConfig;
+import dev.klash.svcm.fabric.config.PlayerPreferences;
+import dev.klash.svcm.fabric.config.PluginSettings;
 import dev.klash.svcm.fabric.voice.SvcmVoicePlugin;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.world.BossEvent;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -49,14 +57,101 @@ public final class MusicManager {
 
     private static final MusicManager INSTANCE = new MusicManager();
 
+    /** 低音增强 EQ 曲线（对齐插件版） */
+    private static final float[] BASS_BOOST = {
+            0.2f, 0.15f, 0.1f, 0.05f, 0.0f, -0.05f, -0.1f, -0.1f,
+            -0.1f, -0.1f, -0.1f, -0.1f, -0.1f, -0.1f, -0.1f
+    };
+
     private final AudioPlayerManager playerManager = new DefaultAudioPlayerManager();
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
 
     private MusicManager() {
         playerManager.getConfiguration().setOutputFormat(StandardAudioDataFormats.DISCORD_PCM_S16_LE);
-        playerManager.registerSourceManager(new HttpAudioSourceManager());
+        playerManager.getConfiguration().setFilterHotSwapEnabled(true);
+        registerSources();
         SimpleVoiceChatMusicFabric.LOGGER.info("Lavaplayer ready");
-        PUMP.scheduleAtFixedRate(this::tickDisplays, 500, 500, TimeUnit.MILLISECONDS);
+
+        long interval = Math.max(100L, ModConfig.bossBarIntervalTicks() * 50L);
+        PUMP.scheduleAtFixedRate(this::tickDisplays, interval, interval, TimeUnit.MILLISECONDS);
+    }
+
+    private void registerSources() {
+        List<Class<? extends AudioSourceManager>> excluded = new ArrayList<>(List.of(
+                // 使用 v2 的 YouTube 源
+                com.sedmelluq.discord.lavaplayer.source.youtube.YoutubeAudioSourceManager.class,
+                // HTTP 源自己建，才能配 UA / Referer / 超时
+                HttpAudioSourceManager.class,
+                // Twitch 初始化会联网，国内网络容易超时
+                com.sedmelluq.discord.lavaplayer.source.twitch.TwitchStreamAudioSourceManager.class));
+
+        if (!ModConfig.allSourcesSoundcloud()) {
+            excluded.add(com.sedmelluq.discord.lavaplayer.source.soundcloud.SoundCloudAudioSourceManager.class);
+        }
+
+        AudioSourceManagers.registerRemoteSources(playerManager, excluded.toArray(new Class[0]));
+
+        if (ModConfig.allSourcesYoutube()) {
+            playerManager.registerSourceManager(new dev.lavalink.youtube.YoutubeAudioSourceManager());
+        }
+
+        // 直链兜底放最后，避免把平台链接当普通文件
+        playerManager.registerSourceManager(createHttpSourceManager());
+    }
+
+    private static HttpAudioSourceManager createHttpSourceManager() {
+        PluginSettings settings = PluginSettings.get();
+        HttpAudioSourceManager manager = new HttpAudioSourceManager();
+
+        manager.configureRequests(config -> org.apache.http.client.config.RequestConfig.copy(config)
+                .setConnectTimeout((int) settings.httpConnectTimeoutMs())
+                .setSocketTimeout((int) settings.httpReadTimeoutMs())
+                .build());
+
+        String userAgent = settings.httpUserAgent();
+        String referer = settings.httpReferer();
+
+        manager.configureBuilder(builder -> {
+            if (!userAgent.isEmpty() || !referer.isEmpty()) {
+                List<org.apache.http.Header> headers = new ArrayList<>();
+
+                if (!userAgent.isEmpty()) {
+                    headers.add(new org.apache.http.message.BasicHeader("User-Agent", userAgent));
+                }
+
+                if (!referer.isEmpty()) {
+                    headers.add(new org.apache.http.message.BasicHeader("Referer", referer));
+                }
+
+                builder.setDefaultHeaders(headers);
+            }
+
+            builder.addInterceptorFirst((org.apache.http.HttpRequestInterceptor) (request, context) -> {
+                if (request.containsHeader("Referer")) {
+                    return;
+                }
+
+                String host = null;
+
+                try {
+                    org.apache.http.HttpHost target =
+                            org.apache.http.client.protocol.HttpClientContext.adapt(context).getTargetHost();
+
+                    if (target != null) {
+                        host = target.getHostName();
+                    }
+                } catch (Exception ignored) {
+                }
+
+                if (host != null && (host.endsWith("bilivideo.com")
+                        || host.endsWith("bilivideo.cn")
+                        || host.endsWith("hdslb.com"))) {
+                    request.setHeader("Referer", "https://www.bilibili.com/");
+                }
+            });
+        });
+
+        return manager;
     }
 
     public static MusicManager get() {
@@ -99,6 +194,8 @@ public final class MusicManager {
         private final LinkedBlockingQueue<AudioTrack> queue = new LinkedBlockingQueue<>();
         private final MutableAudioFrame frame = new MutableAudioFrame(java.nio.ByteBuffer.allocate(7680));
         private final java.nio.ByteBuffer pcmBuffer = java.nio.ByteBuffer.allocate(1920);
+        private final EqualizerFactory equalizer = new EqualizerFactory();
+        private volatile float bassboost;
         private volatile LoopMode loop = LoopMode.OFF;
         private StaticAudioChannel channel;
         private OpusEncoder encoder;
@@ -114,7 +211,9 @@ public final class MusicManager {
             this.owner = player;
             this.player = playerManager.createPlayer();
             this.player.setVolume(ModConfig.defaultVolume());
+            this.player.setFilterFactory(equalizer);
             this.player.addListener(this);
+            setBassBoost(ModConfig.defaultBassboost());
         }
 
         MinecraftServer server() {
@@ -304,18 +403,81 @@ public final class MusicManager {
                 label = fromUri(track.getInfo().uri);
             }
 
-            if (bossBar == null) {
-                bossBar = new ServerBossEvent(java.util.UUID.randomUUID(), Component.literal(label),
-                        BossEvent.BossBarColor.BLUE, BossEvent.BossBarOverlay.PROGRESS);
-                bossBar.addPlayer(owner);
+            boolean showBossBar = ModConfig.bossBarEnabled()
+                    && !PlayerPreferences.hideProgress(owner.getUUID());
+
+            if (!showBossBar) {
+                hideBossBar();
+            } else {
+                if (bossBar == null) {
+                    bossBar = new ServerBossEvent(java.util.UUID.randomUUID(), Component.literal(label),
+                            bossBarColor(), bossBarOverlay());
+                    bossBar.addPlayer(owner);
+                }
+
+                bossBar.setName(Component.literal(label + "  " + fmt(position) + "/" + fmt(duration)));
+                bossBar.setProgress(duration > 0 ? Math.min(1f, (float) position / duration) : 0f);
             }
 
-            bossBar.setName(Component.literal(label + "  " + fmt(position) + "/" + fmt(duration)));
-            bossBar.setProgress(duration > 0 ? Math.min(1f, (float) position / duration) : 0f);
-
-            if (ModConfig.lyricsEnabled()) {
+            if (ModConfig.lyricsEnabled() && !PlayerPreferences.hideLyrics(owner.getUUID())) {
                 fetchAndShowLyrics(track, position);
             }
+        }
+
+        private static BossEvent.BossBarColor bossBarColor() {
+            return switch (ModConfig.bossBarColor()) {
+                case "PINK" -> BossEvent.BossBarColor.PINK;
+                case "RED" -> BossEvent.BossBarColor.RED;
+                case "GREEN" -> BossEvent.BossBarColor.GREEN;
+                case "YELLOW" -> BossEvent.BossBarColor.YELLOW;
+                case "PURPLE" -> BossEvent.BossBarColor.PURPLE;
+                case "WHITE" -> BossEvent.BossBarColor.WHITE;
+                default -> BossEvent.BossBarColor.BLUE;
+            };
+        }
+
+        private static BossEvent.BossBarOverlay bossBarOverlay() {
+            return switch (ModConfig.bossBarOverlay()) {
+                case "NOTCHED_10" -> BossEvent.BossBarOverlay.NOTCHED_10;
+                case "NOTCHED_12" -> BossEvent.BossBarOverlay.NOTCHED_12;
+                case "NOTCHED_20" -> BossEvent.BossBarOverlay.NOTCHED_20;
+                default -> BossEvent.BossBarOverlay.PROGRESS;
+            };
+        }
+
+        private static Style lyricsStyle() {
+            String color = ModConfig.lyricsColor().toLowerCase(java.util.Locale.ROOT);
+            Style style;
+
+            if (color.startsWith("#") && color.length() == 7) {
+                try {
+                    style = Style.EMPTY.withColor(TextColor.fromRgb(Integer.parseInt(color.substring(1), 16)));
+                } catch (NumberFormatException e) {
+                    style = Style.EMPTY.withColor(ChatFormatting.BLUE);
+                }
+            } else {
+                ChatFormatting formatting = switch (color) {
+                    case "black" -> ChatFormatting.BLACK;
+                    case "dark_blue" -> ChatFormatting.DARK_BLUE;
+                    case "dark_green" -> ChatFormatting.DARK_GREEN;
+                    case "dark_aqua" -> ChatFormatting.DARK_AQUA;
+                    case "dark_red" -> ChatFormatting.DARK_RED;
+                    case "dark_purple" -> ChatFormatting.DARK_PURPLE;
+                    case "gold" -> ChatFormatting.GOLD;
+                    case "gray" -> ChatFormatting.GRAY;
+                    case "dark_gray" -> ChatFormatting.DARK_GRAY;
+                    case "green" -> ChatFormatting.GREEN;
+                    case "aqua" -> ChatFormatting.AQUA;
+                    case "red" -> ChatFormatting.RED;
+                    case "light_purple" -> ChatFormatting.LIGHT_PURPLE;
+                    case "yellow" -> ChatFormatting.YELLOW;
+                    case "white" -> ChatFormatting.WHITE;
+                    default -> ChatFormatting.BLUE;
+                };
+                style = Style.EMPTY.withColor(formatting);
+            }
+
+            return ModConfig.lyricsBold() ? style.withBold(true) : style;
         }
 
         private void fetchAndShowLyrics(AudioTrack track, long position) {
@@ -358,9 +520,10 @@ public final class MusicManager {
             }
 
             String text = "";
+            long target = position + ModConfig.lyricsOffsetMs();
 
             for (var line : lyrics) {
-                if (line.timeMs() <= position) {
+                if (line.timeMs() <= target) {
                     text = line.text();
                 } else {
                     break;
@@ -368,7 +531,7 @@ public final class MusicManager {
             }
 
             if (!text.isBlank()) {
-                owner.sendSystemMessage(Component.literal(text), true);
+                owner.sendSystemMessage(Component.literal(text).withStyle(lyricsStyle()), true);
             }
         }
 
@@ -415,6 +578,31 @@ public final class MusicManager {
 
         public void volume(long value) {
             player.setVolume((int) Math.max(0, Math.min(100, value)));
+        }
+
+        public float bassboost() {
+            return bassboost;
+        }
+
+        public void setBassBoost(float percentage) {
+            float clamped = Math.max(0f, Math.min(200f, percentage));
+            this.bassboost = clamped;
+            float multiplier = clamped / 100.0f;
+
+            for (int i = 0; i < BASS_BOOST.length; i++) {
+                equalizer.setGain(i, BASS_BOOST[i] * multiplier);
+            }
+        }
+
+        /**
+         * /music kill：停掉当前播放并清空队列，保留音量 / 低音设置。
+         */
+        public void reset() {
+            queue.clear();
+            player.stopTrack();
+            player.setPaused(false);
+            applyMeta("", "", "");
+            hideBossBar();
         }
 
         public boolean enqueue(AudioTrack track) {

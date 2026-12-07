@@ -37,6 +37,10 @@ public final class PluginSettings {
                 + "(KHTML, like Gecko) Chrome/122.0 Safari/537.36";
     }
 
+    public String httpReferer() {
+        return "";
+    }
+
     public long httpConnectTimeoutMs() {
         return 8000L;
     }

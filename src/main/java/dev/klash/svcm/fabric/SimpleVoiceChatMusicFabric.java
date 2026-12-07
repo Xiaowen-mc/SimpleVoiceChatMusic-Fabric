@@ -15,6 +15,7 @@ public final class SimpleVoiceChatMusicFabric implements ModInitializer {
         LOGGER.info("SimpleVoiceChatMusic (Fabric) initializing");
         dev.klash.svcm.fabric.config.ModConfig.load();
         dev.klash.svcm.fabric.config.Lang.load();
+        dev.klash.svcm.fabric.config.PlayerPreferences.load();
 
         String kugouCookie = dev.klash.svcm.fabric.config.ModConfig.cookie("kugou");
         if (!kugouCookie.isEmpty()) {

@@ -18,12 +18,14 @@
 
 ## 功能
 
-- **音源**：酷狗、网易云、B 站（视频 / 番剧 / b23.tv 短链 / BV 号 / av 号）、HTTP 直链
-- **关键词播放**：按 `music.default-source` 依次尝试酷狗 → 网易云 → B 站
+- **音源**：酷狗、酷狗概念版、网易云、B 站（视频 / 番剧 / b23.tv 短链 / BV 号 / av 号）、YouTube、SoundCloud、HTTP 直链
+- **每玩家音源偏好**：`/music source` 切换自己的默认音源，持久化到 `player-preferences.json`
+- **关键词播放**：按玩家选择的音源搜索；`all` 依次尝试酷狗 → 网易云 → B 站 → YouTube / SoundCloud
 - **队列**：入队、跳过、暂停、继续、停止，队列上限可配置
+- **音量 / 低音**：`/music volume`、`/music bassboost`（0-200 的 EQ 低音增强）
 - **循环**：顺序 / 单曲循环 / 列表循环
-- **Boss 栏**：显示歌名、作者、进度条
-- **歌词**：优先按酷狗曲目 ID 获取 LRC，其次按「歌名 + 作者」匹配网易云歌词，显示在 ActionBar
+- **Boss 栏**：显示歌名、作者、进度条，颜色 / 样式可配置
+- **歌词**：优先按酷狗曲目 ID 获取 LRC，其次按「歌名 + 作者」匹配网易云歌词，显示在 ActionBar，可配颜色 / 偏移
 - **收藏**：`/music collect` 收藏当前歌曲，`/music favourites` 查看并点击播放
 - **Dialog 菜单**：`/music menu` 打开服务端下发的图形菜单（暂停 / 继续 / 跳过 / 停止 / 音量 / 收藏 / 队列 / 网页收听 / 刷新）
 - **管理员登录**：`/music login` 设置酷狗 / 网易云 Cookie（仅本次运行有效），解锁会员曲库
@@ -43,24 +45,33 @@
 | 命令 | 说明 |
 | --- | --- |
 | `/music play <链接 \| 关键词>` | 播放链接或搜索关键词后播放 |
-| `/music search <关键词>` | 按配置的音源搜索，结果可点击播放 |
-| `/music queue` / `/music now-playing` | 查看当前歌曲和队列 |
+| `/music play netease:歌名` / `bilibili:BV号` / `kugou:歌名` | 强制指定音源 |
+| `/music search <关键词>` | 按你的默认音源搜索，结果可点击播放 |
+| `/music queue` | 查看当前歌曲与队列 |
+| `/music now-playing`（别名 `/music playing`） | 查看当前播放、进度、音量、低音、循环 |
 | `/music skip` | 跳过当前歌曲 |
 | `/music pause` / `/music resume` | 暂停 / 继续 |
 | `/music stop` | 停止播放并清空队列 |
 | `/music volume [0-100 \| up \| down]` | 查看 / 设置音量，`up` / `down` 每次加减 10 |
-| `/music loop <off \| one \| all>` | 设置循环模式 |
-| `/music collect` | 收藏当前歌曲 |
+| `/music bassboost [0-200]` | 查看 / 设置低音增强 |
+| `/music loop [off \| one \| all]` | 查看 / 设置循环模式 |
+| `/music source [bilibili \| netease \| kugou \| youtube \| soundcloud \| all \| reset]` | 查看 / 切换自己的默认音源 |
+| `/music collect` / `/music like` | 收藏当前歌曲 |
 | `/music favourites`（别名 `/music catalogue list`） | 查看收藏 |
-| `/music listen` | 获取网页收听地址 |
+| `/music listen` / `/music web` | 获取网页收听地址 |
 | `/music login <kugou \| kugouconcept \| netease> <cookie>` | 管理员：设置音源登录凭证 |
 | `/music menu` | 打开 Dialog 图形菜单 |
+| `/music kill` | 管理员：重置播放器（连续执行两次确认） |
+| `/music register` | 管理员：检查语音服务是否就绪 |
+
+`/svcmusic` 是 `/music` 的别名。
 
 `play` 支持的写法：
 
-- `https://www.bilibili.com/video/BV1xx411c7mD`、`BV1xx411c7mD`、`av170001`、`b23.tv/xxxx`
-- `netease://<歌曲 ID>`
-- `kugou://<hash>/<albumId>/<audioId>`、`kugouconcept://...`
+- `https://www.bilibili.com/video/BV1xx411c7mD`、`BV1xx411c7mD`、`av170001`、`b23.tv/xxxx`、`bilibili://BV...`
+- `netease://<歌曲 ID>`、`netease:歌名`
+- `kugou://<hash>/<albumId>/<audioId>`、`kugouconcept://...`、`kugou:歌名`
+- `ytsearch:歌名`、`scsearch:歌名`、YouTube / SoundCloud 链接
 - 任意 `http(s)://` 音频直链
 - 普通文本（歌名 / 歌手 + 歌名）
 
@@ -71,12 +82,17 @@
 ```yaml
 music:
   max-queue-size: 1000      # 队列上限（1-5000）
+  max-search-results: 5     # 每个音源的搜索结果数（1-50）
   default-volume: 100       # 新会话默认音量（0-100）
-  default-source: all       # all / kugou / netease / bilibili
-  per-source-limit: 5       # /music search 每个音源的结果数（1-30）
+  default-bassboost: 0      # 默认低音增强（0-200）
+  default-source: all       # all / bilibili / netease / kugou / kugouconcept / youtube / soundcloud
+  per-source-limit: 5       # 旧键，max-search-results 缺失时使用
   default-group: 音乐        # 自动加入的语音组名
   auto-join-group: true     # 进服自动加入上面的组
-  admins: []                # 允许执行 /music login 的玩家（UUID 或名字）
+  admins: []                # 允许执行 /music login、/music kill 的玩家（UUID 或名字）
+  all-sources:
+    youtube: true           # all 音源模式是否查 YouTube
+    soundcloud: true        # all 音源模式是否查 SoundCloud
 
 sources:
   kugou:
@@ -88,8 +104,17 @@ sources:
   bilibili:
     enabled: true
 
+bossbar:
+  enabled: true
+  update-interval-ticks: 20 # 20 tick = 1 秒
+  color: BLUE               # PINK/BLUE/RED/GREEN/YELLOW/PURPLE/WHITE
+  overlay: PROGRESS         # PROGRESS/NOTCHED_10/NOTCHED_12/NOTCHED_20
+
 lyrics:
   enabled: true             # 是否显示歌词
+  offset-ms: 0              # 负数=提前显示
+  color: blue               # 颜色名或 #rrggbb
+  bold: true
 
 web:
   enabled: false            # 是否开启网页收听
@@ -99,6 +124,21 @@ web:
 ```
 
 提示文本在 `config/simplevoicechatmusic/lang/zh_cn.yml` 和 `en_us.yml` 里，可以直接改。
+
+## 每玩家偏好
+
+每个玩家可以有自己的默认音源，以及隐藏歌词 / 隐藏 Boss 栏的开关，保存在
+`config/simplevoicechatmusic/player-preferences.json`。音源可以直接用命令切换：
+
+```bash
+/music source              # 查看
+/music source netease      # 网易云
+/music source bilibili     # B 站
+/music source youtube      # YouTube
+/music source soundcloud   # SoundCloud
+/music source all          # 全部音源
+/music source reset        # 恢复服务器默认
+```
 
 ## 网页收听
 
@@ -142,7 +182,7 @@ gradle build
 ## 已知限制
 
 - Dialog 菜单需要客户端为 26.3（原版即可，不需要额外模组），低版本客户端只能使用命令；
-- YouTube / SoundCloud 的依赖已在 `build.gradle` 里，但还没有注册成 lavaplayer 音源；
+- 音量 / 低音 / 循环目前按玩家生效，插件版是按语音组生效（后续会改成组设置）；
 - `/music login` 设置的 Cookie 只在本次运行内有效，重启后需要重新设置或写进配置文件；
 - 歌词是按曲目信息匹配的，纯音乐或冷门歌曲可能没有歌词。
 

@@ -17,12 +17,17 @@ public final class ModConfig {
     private static final String DEFAULT_YAML = """
             music:
               max-queue-size: 1000
+              max-search-results: 5
               default-volume: 100
+              default-bassboost: 0
               default-source: all
               per-source-limit: 5
               default-group: 音乐
               auto-join-group: true
               admins: []
+              all-sources:
+                youtube: true
+                soundcloud: true
 
             sources:
               kugou:
@@ -34,8 +39,17 @@ public final class ModConfig {
               bilibili:
                 enabled: true
 
+            bossbar:
+              enabled: true
+              update-interval-ticks: 20
+              color: BLUE
+              overlay: PROGRESS
+
             lyrics:
               enabled: true
+              offset-ms: 0
+              color: blue
+              bold: true
 
             web:
               enabled: false
@@ -147,6 +161,67 @@ public final class ModConfig {
 
     public static boolean autoJoinGroup() {
         Object value = get("music.auto-join-group");
+        return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static float defaultBassboost() {
+        Object value = get("music.default-bassboost");
+        double raw = value instanceof Number number ? number.doubleValue() : 0.0D;
+        return (float) Math.max(0.0D, Math.min(200.0D, raw));
+    }
+
+    public static int maxSearchResults() {
+        Object value = get("music.max-search-results");
+
+        if (value instanceof Number number) {
+            return Math.max(1, Math.min(50, number.intValue()));
+        }
+
+        return perSourceLimit();
+    }
+
+    public static boolean allSourcesYoutube() {
+        Object value = get("music.all-sources.youtube");
+        return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static boolean allSourcesSoundcloud() {
+        Object value = get("music.all-sources.soundcloud");
+        return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static boolean bossBarEnabled() {
+        Object value = get("bossbar.enabled");
+        return !(value instanceof Boolean bool) || bool;
+    }
+
+    public static int bossBarIntervalTicks() {
+        Object value = get("bossbar.update-interval-ticks");
+        return value instanceof Number number ? Math.max(5, Math.min(200, number.intValue())) : 20;
+    }
+
+    public static String bossBarColor() {
+        Object value = get("bossbar.color");
+        return value == null ? "BLUE" : String.valueOf(value).trim().toUpperCase();
+    }
+
+    public static String bossBarOverlay() {
+        Object value = get("bossbar.overlay");
+        return value == null ? "PROGRESS" : String.valueOf(value).trim().toUpperCase();
+    }
+
+    public static int lyricsOffsetMs() {
+        Object value = get("lyrics.offset-ms");
+        return value instanceof Number number ? Math.max(-10000, Math.min(10000, number.intValue())) : 0;
+    }
+
+    public static String lyricsColor() {
+        Object value = get("lyrics.color");
+        return value == null ? "blue" : String.valueOf(value).trim();
+    }
+
+    public static boolean lyricsBold() {
+        Object value = get("lyrics.bold");
         return !(value instanceof Boolean bool) || bool;
     }
 
