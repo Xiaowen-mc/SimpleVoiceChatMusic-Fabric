@@ -842,8 +842,12 @@ public final class MusicCommand {
     }
 
     private static int listen(CommandContext<CommandSourceStack> ctx) {
+        ServerPlayer player = ctx.getSource().getPlayer();
+        String disabled = player == null ? "网页收听未启用（web.enabled: false）"
+                : Lang.tr(player, "web.disabled");
+
         if (!dev.klash.svcm.fabric.config.ModConfig.webEnabled()) {
-            error(ctx, "网页收听未启用（web.enabled: false）");
+            error(ctx, disabled);
             return 1;
         }
 
@@ -858,16 +862,19 @@ public final class MusicCommand {
 
         String url = token.isEmpty() ? base : base + "?token=" + token;
         String finalUrl = url;
+        String label = player == null ? "网页收听：" : Lang.tr(player, "web.listen");
+        String hover = player == null ? "点击打开网页播放器" : Lang.tr(player, "web.hover");
 
-        reply(ctx, c(ChatFormatting.AQUA, "网页收听：").append(Component.literal(url)
+        reply(ctx, c(ChatFormatting.AQUA, label).append(Component.literal(url)
                 .withStyle(style -> style
                         .withColor(ChatFormatting.WHITE)
                         .withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create(finalUrl)))
-                        .withHoverEvent(new HoverEvent.ShowText(Component.literal("点击打开网页播放器"))))));
+                        .withHoverEvent(new HoverEvent.ShowText(Component.literal(hover))))));
 
         if (dev.klash.svcm.fabric.config.ModConfig.webPublicUrl().isBlank()) {
-            reply(ctx, c(ChatFormatting.GRAY,
-                    "把 localhost 换成服务器地址即可；也可在配置里设置 web.public-url"));
+            reply(ctx, c(ChatFormatting.GRAY, player == null
+                    ? "把 localhost 换成服务器地址即可；也可在配置里设置 web.public-url"
+                    : Lang.tr(player, "web.localhost-hint")));
         }
 
         return 1;

@@ -92,6 +92,11 @@ public final class Lang {
               empty: "「{list}」还是空的，用 /music collect 收藏当前歌曲"
               header: "—— {name} ({count}) ——"
               play-queued: "已开始播放「{name}」（{count} 首）"
+            web:
+              disabled: "网页收听未启用（web.enabled: false）"
+              listen: "网页收听："
+              localhost-hint: "把 localhost 换成服务器地址即可；也可在配置里设置 web.public-url"
+              hover: "点击打开网页播放器"
             control:
               skipped: "已切歌"
               paused: "已暂停"
@@ -179,6 +184,11 @@ public final class Lang {
               empty: "\"{list}\" is empty, use /music collect to save the current song"
               header: "-- {name} ({count}) --"
               play-queued: "Playing \"{name}\" ({count} tracks)"
+            web:
+              disabled: "Web player is disabled (web.enabled: false)"
+              listen: "Web player:"
+              localhost-hint: "Replace localhost with your server address, or set web.public-url"
+              hover: "Open the web player"
             control:
               skipped: "Skipped"
               paused: "Paused"
